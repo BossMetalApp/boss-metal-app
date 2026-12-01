@@ -162,7 +162,7 @@
     return cell;
   }
 
-  function render(rows, rate) {
+  function render(rows, rate, partial) {
     const table = el('filas');
     const opened = new Set([...table.querySelectorAll('button[aria-expanded="true"]')].map(button => button.dataset.key));
     table.replaceChildren();
@@ -203,7 +203,7 @@
       };
     }
     const totals = el('totales');
-    const heading = text('th', 'Total de la operación');
+    const heading = text('th', partial ? 'Total parcial' : 'Total de la operación');
     heading.scope = 'row';
     heading.setAttribute('role', 'rowheader');
     totals.replaceChildren(heading, metric(production), metric(expenses), balanceMetric(production - expenses));
@@ -222,21 +222,26 @@
     el('cuadro').hidden = true;
     status.textContent = 'Consultando producción y gastos…';
     try {
-      const [{produccion}, {resultado:empujes}, ...payroll] = await Promise.all([
+      const [{produccion}, empujes, ...payroll] = await Promise.all([
         requestProduction(session, {accion:'balance_produccion', desde, hasta}),
-        requestProduction(session, {accion:'cortes_produccion_buques', desde, hasta}),
+        requestProduction(session, {accion:'cortes_produccion_buques', desde, hasta})
+          .then(({resultado}) => Array.isArray(resultado) ? resultado : null)
+          .catch(() => null),
         ...payrollDates.map(fecha => requestProduction(session, {accion:'nomina_resumen', fecha})),
       ]);
       if (session !== bossSession || seq !== sequence) return false;
       const report = buildRows({...produccion,empujes}, payroll, mode === 'Día' ? desde : null);
-      render(report.rows, produccion.tarifa);
+      render(report.rows, produccion.tarifa, empujes === null);
       if (openEquipment) {
         const button = [...el('filas').querySelectorAll('button.balance-unidad')].find(node => node.dataset.key === openEquipment);
         if (button?.getAttribute('aria-expanded') === 'false') button.click();
       }
       el('cuadro').hidden = false;
-      status.textContent = report.incomplete ? 'Hay montos de nómina pendientes de definir.' : '';
-      return true;
+      status.textContent = [
+        empujes === null && 'El total parcial está pendiente de incluir la producción de Empuje Buques. Pulsa Actualizar para reintentar.',
+        report.incomplete && 'Hay montos de nómina pendientes de definir.',
+      ].filter(Boolean).join(' ');
+      return empujes !== null;
     } catch (error) {
       if (seq === sequence && session === bossSession) status.textContent = error.message;
       return false;
@@ -294,9 +299,17 @@
     return window.actualizarBalanceProduccion();
   };
   window.recargarTablaBalance = () => load();
-  window.actualizarBalanceProduccion = () => Promise.all([load(),window.cargarCortesAcarreo()]);
+  window.actualizarBalanceProduccion = async () => {
+    const [balance, cortes] = await Promise.all([load(), window.cargarCortesAcarreo?.()]);
+    if (cortes === undefined) {
+      const mensaje = 'No se pudieron cargar los controles. Vuelve a abrir la app para reintentar.';
+      document.getElementById('cortes-estado').textContent = mensaje;
+      document.getElementById('buques-estado').textContent = mensaje;
+    }
+    return balance && cortes === true;
+  };
   window.resetBalanceProduccion = () => {
-    window.resetCortesAcarreo();
+    window.resetCortesAcarreo?.();
     sequence++;
     attempt = null;
     form.reset();

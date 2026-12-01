@@ -133,8 +133,10 @@ function configurarCortes(prefix, buques = false) {
       if (token!==listVersion || session!==bossSession) return;
       render(resultado);
       status([message,resultado.length?'':buques?'Aún no hay empujes registrados.':'Aún no hay cortes de acarreo.'].filter(Boolean).join(' '));
+      return true;
     } catch (error) {
       if (token===listVersion && session===bossSession) status(error.message);
+      return false;
     }
   }
 
@@ -287,7 +289,11 @@ function configurarCortes(prefix, buques = false) {
 }
 
 (() => {
-  const acarreo = configurarCortes('cortes'), buques = configurarCortes('buques',true);
-  window.cargarCortesAcarreo = () => Promise.all([acarreo.load(), buques.load()]);
-  window.resetCortesAcarreo = () => {acarreo.reset();buques.reset();};
+  const acarreo = configurarCortes('cortes');
+  const buques = document.getElementById('buques-nuevo') ? configurarCortes('buques', true) : null;
+  window.cargarCortesAcarreo = async () => {
+    const results = await Promise.all([acarreo.load(), buques ? buques.load() : true]);
+    return results.every(Boolean);
+  };
+  window.resetCortesAcarreo = () => {acarreo.reset();buques?.reset();};
 })();
