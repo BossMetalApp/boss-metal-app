@@ -76,6 +76,11 @@
         }
       }
     }
+    if (data.empujes?.length) {
+      const monto = data.empujes.reduce((sum, item) => sum + cents(item.monto), 0);
+      const toneladas = data.empujes.reduce((sum, item) => sum + Number(item.toneladas), 0);
+      add('empuje-buques','Empuje Buques',{empujes:data.empujes,monto,toneladas});
+    }
     rows.set('general', general);
     for (const row of rows.values()) {
       row.gastos.sort((a,b) => a.fecha.localeCompare(b.fecha));
@@ -112,6 +117,13 @@
         for (const job of row.trabajos) list.append(text('li', [dateLabel(job.fecha), job.concepto, money(cents(job.monto))].filter(Boolean).join(' · ')));
         root.append(list);
       }
+    }
+    if (row.empujes) {
+      const list = document.createElement('ul');
+      for (const item of row.empujes) list.append(text('li',
+        dateLabel(item.fecha)+' · '+item.buque+' · '+number.format(item.toneladas)+' Ton · '+money(cents(item.monto))));
+      root.append(list);
+      return root;
     }
     const payroll = [], other = [];
     for (const expense of row.gastos) {
@@ -174,7 +186,7 @@
       button.dataset.key = key;
       unit.append(button);
       const value = metric(row.monto);
-      if (row.acarreo) value.append(text('small', number.format(row.toneladas ?? 0) + ' t'));
+      if (row.acarreo || row.empujes) value.append(text('small', number.format(row.toneladas ?? 0) + ' t'));
       summary.append(value, metric(row.costo), balanceMetric(row.monto - row.costo));
       const expanded = table.insertRow();
       expanded.className = 'balance-ampliado';
@@ -210,12 +222,13 @@
     el('cuadro').hidden = true;
     status.textContent = 'Consultando producción y gastos…';
     try {
-      const [{produccion}, ...payroll] = await Promise.all([
+      const [{produccion}, {resultado:empujes}, ...payroll] = await Promise.all([
         requestProduction(session, {accion:'balance_produccion', desde, hasta}),
+        requestProduction(session, {accion:'cortes_produccion_buques', desde, hasta}),
         ...payrollDates.map(fecha => requestProduction(session, {accion:'nomina_resumen', fecha})),
       ]);
       if (session !== bossSession || seq !== sequence) return false;
-      const report = buildRows(produccion, payroll, mode === 'Día' ? desde : null);
+      const report = buildRows({...produccion,empujes}, payroll, mode === 'Día' ? desde : null);
       render(report.rows, produccion.tarifa);
       if (openEquipment) {
         const button = [...el('filas').querySelectorAll('button.balance-unidad')].find(node => node.dataset.key === openEquipment);
@@ -280,6 +293,7 @@
     el('modo').value = 'Mensual';
     return window.actualizarBalanceProduccion();
   };
+  window.recargarTablaBalance = () => load();
   window.actualizarBalanceProduccion = () => Promise.all([load(),window.cargarCortesAcarreo()]);
   window.resetBalanceProduccion = () => {
     window.resetCortesAcarreo();

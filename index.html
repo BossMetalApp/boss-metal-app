@@ -310,7 +310,7 @@ body.boss-authenticated #boss-login-screen{display:none}
 #balance-produccion .cortes-tabla .balance-detalle p{margin:5px 0}
 #balance-produccion .cortes-form{border-top:1px solid #d8e2eb;margin-top:12px;padding-top:8px}
 #balance-produccion .cortes-form h3{margin:4px 0 8px}
-#balance-produccion #cortes-agregar{margin-top:10px;background:#14664d}
+#balance-produccion :is(#cortes-agregar,#buques-agregar){margin-top:10px;background:#14664d}
 
 @media(max-width:600px){
   #balance-produccion>.card{padding-inline:10px}
@@ -497,6 +497,44 @@ body.boss-authenticated #boss-login-screen{display:none}
       <button type="submit">Guardar abono</button>
       <button id="cortes-cancelar-abono" type="button" class="secondary">Cancelar</button>
       <p id="cortes-abono-estado" role="status"></p>
+    </form>
+  </div>
+  <div class="card cortes-card">
+    <h2>Empuje Buques</h2>
+    <p class="muted">Producción conjunta de Bulldozer D8R, Payloader HL770 y Jumbo.</p>
+    <p id="buques-estado" role="status"></p>
+    <table id="buques-tabla" class="balance-cuadro cortes-tabla" aria-label="Empuje de buques y saldos" hidden>
+      <caption>Montos en USD</caption>
+      <colgroup><col><col><col><col></colgroup>
+      <thead><tr><th scope="col">Buque</th><th scope="col">Importe</th><th scope="col">Abonos</th><th scope="col">Pendiente</th></tr></thead>
+      <tbody id="buques-filas"></tbody>
+    </table>
+    <button type="button" id="buques-agregar">+ Registrar empuje</button>
+    <form id="buques-nuevo" class="cortes-form" hidden>
+      <h3>Registrar empuje</h3>
+      <label>Nombre del buque<input name="buque" maxlength="120" required></label>
+      <label>Fecha del empuje<input name="fecha" type="date" required></label>
+      <div class="two">
+        <label>Toneladas empujadas<input name="toneladas" inputmode="decimal" required></label>
+        <label>Importe acordado en USD<input name="importe" inputmode="decimal" required></label>
+      </div>
+      <label>Observación (opcional)<input name="observacion" maxlength="300"></label>
+      <button type="submit">Guardar empuje</button>
+      <button id="buques-cancelar-corte" type="button" class="secondary">Cancelar</button>
+      <p id="buques-consulta" role="status"></p>
+    </form>
+    <form id="buques-abono" class="cortes-form" hidden>
+      <h3>Registrar abono</h3>
+      <p id="buques-abono-periodo"></p>
+      <input type="hidden" name="corte">
+      <div class="two">
+        <label>Fecha del abono<input name="fecha" type="date" required></label>
+        <label>Monto en USD<input name="monto" inputmode="decimal" required></label>
+      </div>
+      <label>Referencia o medio de pago (opcional)<input name="referencia" maxlength="160"></label>
+      <button type="submit">Guardar abono</button>
+      <button id="buques-cancelar-abono" type="button" class="secondary">Cancelar</button>
+      <p id="buques-abono-estado" role="status"></p>
     </form>
   </div>
 </section><section id="usuarios"><div class="card">
@@ -2022,4 +2060,4 @@ graphPeriod.onchange = () => {
   });
 })();
 
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=1"></script><script src="./balance.js?v=13"></script><script src="./avisos.js?v=2"></script></body></html>
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=2"></script><script src="./balance.js?v=14"></script><script src="./avisos.js?v=2"></script></body></html>

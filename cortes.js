@@ -1,5 +1,5 @@
-(() => {
-  const el = id => document.getElementById('cortes-' + id);
+function configurarCortes(prefix, buques = false) {
+  const el = id => document.getElementById(prefix + '-' + id);
   const text = (tag, value) => Object.assign(document.createElement(tag), {textContent:value});
   const number = new Intl.NumberFormat('es-VE', {minimumFractionDigits:2, maximumFractionDigits:2});
   const money = amount => 'USD ' + number.format(Number(amount));
@@ -22,8 +22,9 @@
   function invalidateQuote() {
     quoteVersion++;
     quote = null;
-    el('cierre').hidden = true;
     el('consulta').textContent = '';
+    if (buques) return;
+    el('cierre').hidden = true;
     el('consultar').disabled = false;
   }
 
@@ -42,7 +43,7 @@
     payment.reset();
     payment.elements.corte.value = cut.id;
     payment.elements.fecha.value = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
-    el('abono-periodo').textContent = period(cut.desde,cut.hasta) + ' · Pendiente ' + money(cut.pendiente);
+    el('abono-periodo').textContent = (buques ? cut.buque+' · ' : '')+period(cut.desde,cut.hasta) + ' · Pendiente ' + money(cut.pendiente);
     payment.hidden = false;
     payment.elements.monto.focus();
   }
@@ -51,11 +52,15 @@
     const root = document.createElement('div');
     root.className = 'balance-detalle';
     const info = document.createElement('dl');
-    for (const [label, value] of [
+    const metrics = buques ? [
+      ['Fecha de empuje', date(cut.desde)],
+      ['Toneladas empujadas', number.format(cut.toneladas_buque)+' Ton'],
+    ] : [
       ['Toneladas registradas', number.format(cut.toneladas_registradas)+' Ton'],
       ['Toneladas aprobadas', number.format(cut.toneladas_aprobadas)+' Ton'],
       ['Tarifa', money(cut.tarifa)+' por Ton'],
-    ]) info.append(text('dt',label),text('dd',value));
+    ];
+    for (const [label,value] of metrics) info.append(text('dt',label),text('dd',value));
     root.append(info);
     if (cut.observacion) root.append(text('p',cut.observacion));
     root.append(text('h4','Abonos del corte'));
@@ -80,8 +85,8 @@
       const row = rows.insertRow();
       row.className = 'balance-resumen';
       const summary = row.insertCell();
-      const button = text('button',shortPeriod(cut.desde,cut.hasta));
-      button.setAttribute('aria-label',period(cut.desde,cut.hasta));
+      const button = text('button',buques ? cut.buque : shortPeriod(cut.desde,cut.hasta));
+      button.setAttribute('aria-label',buques ? cut.buque+' · '+date(cut.desde) : period(cut.desde,cut.hasta));
       button.className = 'balance-unidad';
       button.type = 'button';
       summary.append(button);
@@ -122,12 +127,12 @@
     const session = bossSession;
     if (session?.usuario!=='Admin') return;
     const token = ++listVersion;
-    status('Consultando cortes de acarreo…');
+    status(buques ? 'Consultando empujes…' : 'Consultando cortes de acarreo…');
     try {
-      const {resultado} = await requestProduction(session,{accion:'cortes_listar'});
+      const {resultado} = await requestProduction(session,{accion:'cortes_listar',tipo:buques?'buques':'acarreo'});
       if (token!==listVersion || session!==bossSession) return;
       render(resultado);
-      status([message,resultado.length?'':'Aún no hay cortes de acarreo.'].filter(Boolean).join(' '));
+      status([message,resultado.length?'':buques?'Aún no hay empujes registrados.':'Aún no hay cortes de acarreo.'].filter(Boolean).join(' '));
     } catch (error) {
       if (token===listVersion && session===bossSession) status(error.message);
     }
@@ -165,63 +170,84 @@
     creation.reset();
     invalidateQuote();
     const baseDate = document.getElementById('balance-fecha').value;
-    if (baseDate) {
+    if (buques) {
+      creation.elements.fecha.value = baseDate || new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+    } else if (baseDate) {
       const [desde,hasta] = window.bossGastos.periodo(baseDate,document.getElementById('balance-modo').value);
       creation.elements.desde.value = desde;
       creation.elements.hasta.value = hasta;
     }
     creation.hidden = false;
-    creation.elements.desde.focus();
+    (buques?creation.elements.buque:creation.elements.desde).focus();
   };
-  creation.elements.desde.oninput = creation.elements.hasta.oninput = invalidateQuote;
-  creation.elements.aprobadas.oninput = creation.elements.tarifa.oninput = recalcular;
-  el('consultar').onclick = async () => {
-    const session = bossSession;
-    if (session?.usuario!=='Admin' || busy) return;
-    const {desde,hasta,aprobadas,tarifa} = creation.elements;
-    if (!desde.reportValidity() || !hasta.reportValidity()) return;
-    if (desde.value>hasta.value) {
-      el('consulta').textContent = 'La fecha final debe ser igual o posterior a la inicial.';
-      return;
-    }
-    const previous = quote;
-    invalidateQuote();
-    const token = quoteVersion;
-    const query = {desde:desde.value,hasta:hasta.value};
-    el('consultar').disabled = true;
-    el('consulta').textContent = 'Consultando toneladas…';
-    try {
-      const {resultado} = await requestProduction(session,{accion:'cortes_consultar',...query});
-      if (token!==quoteVersion || session!==bossSession) return;
-      if (previous?.desde!==query.desde || previous?.hasta!==query.hasta) {
-        aprobadas.value = resultado.toneladas;
-        tarifa.value = Number(resultado.tarifa).toFixed(2).replace('.',',');
-      } else if (decimal(aprobadas.value)===previous.toneladas) {
-        aprobadas.value = resultado.toneladas;
+  if (!buques) {
+    creation.elements.desde.oninput = creation.elements.hasta.oninput = invalidateQuote;
+    creation.elements.aprobadas.oninput = creation.elements.tarifa.oninput = recalcular;
+    el('consultar').onclick = async () => {
+      const session = bossSession;
+      if (session?.usuario!=='Admin' || busy) return;
+      const {desde,hasta,aprobadas,tarifa} = creation.elements;
+      if (!desde.reportValidity() || !hasta.reportValidity()) return;
+      if (desde.value>hasta.value) {
+        el('consulta').textContent = 'La fecha final debe ser igual o posterior a la inicial.';
+        return;
       }
-      quote = {...query,toneladas:Number(resultado.toneladas)};
-      el('registradas').textContent = number.format(quote.toneladas)+' Ton';
-      el('cierre').hidden = false;
-      el('consulta').textContent = '';
-      recalcular();
-    } catch (error) {
-      if (token===quoteVersion && session===bossSession) el('consulta').textContent = error.message;
-    } finally {
-      if (token===quoteVersion && session===bossSession) el('consultar').disabled = false;
-    }
-  };
-  creation.onsubmit = event => {
-    event.preventDefault();
-    if (!quote || busy) return;
-    const {aprobadas,tarifa,observacion} = creation.elements;
-    if (!(decimal(aprobadas.value)>0 && decimal(tarifa.value)>0)) {
-      el('consulta').textContent = 'Ingresa toneladas y tarifa mayores a cero, con hasta dos decimales.';
-      return;
-    }
-    return save(creation,{accion:'cortes_cerrar',desde:quote.desde,hasta:quote.hasta,registradas:quote.toneladas,
-      aprobadas:decimal(aprobadas.value),tarifa:decimal(tarifa.value),observacion:observacion.value.trim()},
-    cutAttempt,'Corte cerrado.',id => {open = id;cutAttempt = null;invalidateQuote();});
-  };
+      const previous = quote;
+      invalidateQuote();
+      const token = quoteVersion;
+      const query = {desde:desde.value,hasta:hasta.value};
+      el('consultar').disabled = true;
+      el('consulta').textContent = 'Consultando toneladas…';
+      try {
+        const {resultado} = await requestProduction(session,{accion:'cortes_consultar',...query});
+        if (token!==quoteVersion || session!==bossSession) return;
+        if (previous?.desde!==query.desde || previous?.hasta!==query.hasta) {
+          aprobadas.value = resultado.toneladas;
+          tarifa.value = Number(resultado.tarifa).toFixed(2).replace('.',',');
+        } else if (decimal(aprobadas.value)===previous.toneladas) {
+          aprobadas.value = resultado.toneladas;
+        }
+        quote = {...query,toneladas:Number(resultado.toneladas)};
+        el('registradas').textContent = number.format(quote.toneladas)+' Ton';
+        el('cierre').hidden = false;
+        el('consulta').textContent = '';
+        recalcular();
+      } catch (error) {
+        if (token===quoteVersion && session===bossSession) el('consulta').textContent = error.message;
+      } finally {
+        if (token===quoteVersion && session===bossSession) el('consultar').disabled = false;
+      }
+    };
+    creation.onsubmit = event => {
+      event.preventDefault();
+      if (!quote || busy) return;
+      const {aprobadas,tarifa,observacion} = creation.elements;
+      if (!(decimal(aprobadas.value)>0 && decimal(tarifa.value)>0)) {
+        el('consulta').textContent = 'Ingresa toneladas y tarifa mayores a cero, con hasta dos decimales.';
+        return;
+      }
+      return save(creation,{accion:'cortes_cerrar',desde:quote.desde,hasta:quote.hasta,registradas:quote.toneladas,
+        aprobadas:decimal(aprobadas.value),tarifa:decimal(tarifa.value),observacion:observacion.value.trim()},
+      cutAttempt,'Corte cerrado.',id => {open = id;cutAttempt = null;invalidateQuote();});
+    };
+  } else {
+    creation.onsubmit = event => {
+      event.preventDefault();
+      const {buque,fecha,toneladas,importe,observacion} = creation.elements;
+      const tons = decimal(toneladas.value), amount = decimal(importe.value);
+      if (!(tons>0 && amount>0) || !buque.value.trim()) {
+        el('consulta').textContent = 'Ingresa el nombre, las toneladas y el importe acordado.';
+        return;
+      }
+      return save(creation,{accion:'cortes_cerrar',tipo:'buques',buque:buque.value.trim(),desde:fecha.value,hasta:fecha.value,
+        toneladas_buque:tons,importe:amount,observacion:observacion.value.trim()},
+        cutAttempt,'Empuje registrado.',id => {
+          open = id;
+          cutAttempt = null;
+          window.recargarTablaBalance();
+        });
+    };
+  }
   payment.onsubmit = event => {
     event.preventDefault();
     if (busy) return;
@@ -243,8 +269,7 @@
     payment.hidden = true;
     el('abono-estado').textContent = '';
   };
-  window.cargarCortesAcarreo = () => load();
-  window.resetCortesAcarreo = () => {
+  function reset() {
     listVersion++;
     cutAttempt = paymentAttempt = open = null;
     for (const form of [creation,payment]) {
@@ -256,5 +281,13 @@
     el('filas').replaceChildren();
     el('tabla').hidden = true;
     status('');
-  };
+  }
+
+  return {load,reset};
+}
+
+(() => {
+  const acarreo = configurarCortes('cortes'), buques = configurarCortes('buques',true);
+  window.cargarCortesAcarreo = () => Promise.all([acarreo.load(), buques.load()]);
+  window.resetCortesAcarreo = () => {acarreo.reset();buques.reset();};
 })();
