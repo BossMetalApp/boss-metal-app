@@ -227,9 +227,9 @@
         pending:fixed && w.sueldo==null?'Sueldo pendiente de configurar':rows.some(r=>r.monto==null)?'Permiso pendiente de valoración':''};
     });
   }
-  window.filasNominaParaGastos=(data,dia,hoy=todayCaracas())=>{
+  window.filasNominaParaGastos=(data,dia)=>{
     const rows=summaryRows(data,dia);
-    const vence=data.hasta<=hoy && (!dia || dia===data.hasta);
+    const vence=!dia || dia===data.hasta;
     const fijos=vence && dia ? summaryRows(data,null).filter(row=>row.fixed) : [];
     return rows.filter(row=>!row.fixed || (vence && !dia)).concat(fijos);
   };
