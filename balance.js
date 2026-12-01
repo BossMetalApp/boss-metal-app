@@ -4,8 +4,19 @@
   const number = new Intl.NumberFormat('es-VE', {maximumFractionDigits:2});
   const tableAmount = new Intl.NumberFormat('es-VE', {minimumFractionDigits:2, maximumFractionDigits:2});
   const cents = value => Math.round(Number(value) * 100);
-  const equalShare = (total, index, count) =>
-    Math.floor(total / count) + Number(index < total % count);
+  function allocate(total, weights) {
+    const scale = weights.reduce((sum, weight) => sum + weight, 0);
+    const remainder = total % scale;
+    const shares = weights.map((weight, index) => ({
+      index,
+      amount: Math.floor(total / scale) * weight + Math.floor(remainder * weight / scale),
+      fraction: remainder * weight % scale,
+    }));
+    const difference = total - shares.reduce((sum, share) => sum + share.amount, 0);
+    const byFraction = [...shares].sort((a,b) => b.fraction - a.fraction || a.index - b.index);
+    for (const share of byFraction.slice(0, difference)) share.amount++;
+    return shares.map(share => share.amount);
+  }
   const money = value => currency.format(value / 100);
   const dateLabel = date => date.split('-').reverse().join('/');
   const todayCaracas = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Caracas'}).format(new Date());
@@ -80,13 +91,14 @@
       }
     }
     for (const item of data.empujes ?? []) {
-      const amount = cents(item.monto), tons = cents(item.toneladas);
+      const weights = item.reparto ?? equipmentRows.map(() => 1);
+      const amounts = allocate(cents(item.monto), weights);
+      const tonnes = allocate(cents(item.toneladas), weights);
       equipmentRows.forEach((row, index) => {
-        const share = equalShare(amount, index, equipmentRows.length);
-        const tonShare = equalShare(tons, index, equipmentRows.length);
-        row.monto += share;
-        row.centitoneladas = (row.centitoneladas ?? 0) + tonShare;
-        row.empujes.push({...item, monto:share / 100, toneladas:tonShare / 100});
+        if (weights[index] === 0) return;
+        row.monto += amounts[index];
+        row.centitoneladas = (row.centitoneladas ?? 0) + tonnes[index];
+        row.empujes.push({...item, monto:amounts[index] / 100, toneladas:tonnes[index] / 100});
       });
     }
     rows.set('general', general);

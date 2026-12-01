@@ -310,6 +310,8 @@ body.boss-authenticated #boss-login-screen{display:none}
 #balance-produccion .cortes-tabla .balance-detalle p{margin:5px 0}
 #balance-produccion .cortes-form{border-top:1px solid #d8e2eb;margin-top:12px;padding-top:8px}
 #balance-produccion .cortes-form h3{margin:4px 0 8px}
+#balance-produccion .cortes-form fieldset{border:0;padding:0;margin:0;min-width:0}
+#balance-produccion .cortes-form legend{font-weight:650;padding:0;margin-bottom:4px}
 #balance-produccion :is(#cortes-agregar,#buques-agregar){margin-top:10px;background:#14664d}
 
 @media(max-width:600px){
@@ -501,7 +503,7 @@ body.boss-authenticated #boss-login-screen{display:none}
   </div>
   <div class="card cortes-card">
     <h2>Empuje Buques</h2>
-    <p class="muted">El balance reparte el importe y las toneladas en partes iguales entre Bulldozer D8R, Payloader HL770 y Jumbo.</p>
+    <p class="muted">Registra el total del buque y define el porcentaje de cada equipo.</p>
     <p id="buques-estado" role="status"></p>
     <table id="buques-tabla" class="balance-cuadro cortes-tabla" aria-label="Empuje de buques y saldos" hidden>
       <caption>Montos en USD</caption>
@@ -511,15 +513,24 @@ body.boss-authenticated #boss-login-screen{display:none}
     </table>
     <button type="button" id="buques-agregar">+ Registrar empuje</button>
     <form id="buques-nuevo" class="cortes-form" hidden>
-      <h3>Registrar empuje</h3>
-      <label>Nombre del buque<input name="buque" maxlength="120" required></label>
-      <label>Fecha del empuje<input name="fecha" type="date" required></label>
-      <div class="two">
-        <label>Toneladas empujadas<input name="toneladas" inputmode="decimal" required></label>
-        <label>Importe acordado en USD<input name="importe" inputmode="decimal" required></label>
-      </div>
-      <label>Observación (opcional)<input name="observacion" maxlength="300"></label>
-      <button type="submit">Guardar empuje</button>
+      <h3 id="buques-form-titulo">Registrar empuje</h3>
+      <fieldset id="buques-datos">
+        <label>Nombre del buque<input name="buque" maxlength="120" required></label>
+        <label>Fecha del empuje<input name="fecha" type="date" required></label>
+        <div class="two">
+          <label>Toneladas empujadas<input name="toneladas" inputmode="decimal" required></label>
+          <label>Importe acordado en USD<input name="importe" inputmode="decimal" required></label>
+        </div>
+        <label>Observación (opcional)<input name="observacion" maxlength="300"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Reparto entre equipos</legend>
+        <label>Bulldozer D8R (%)<input name="porcentaje_d8r" inputmode="decimal" maxlength="6" required></label>
+        <label>Payloader HL770 (%)<input name="porcentaje_hl770" inputmode="decimal" maxlength="6" required></label>
+        <label>Jumbo (%)<input name="porcentaje_jumbo" inputmode="decimal" maxlength="6" required></label>
+        <p id="buques-reparto-total" role="status"></p>
+      </fieldset>
+      <button id="buques-guardar" type="submit">Guardar empuje</button>
       <button id="buques-cancelar-corte" type="button" class="secondary">Cancelar</button>
       <p id="buques-consulta" role="status"></p>
     </form>
@@ -2060,4 +2071,4 @@ graphPeriod.onchange = () => {
   });
 })();
 
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=3"></script><script src="./balance.js?v=16"></script><script src="./avisos.js?v=2"></script></body></html>
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=4"></script><script src="./balance.js?v=17"></script><script src="./avisos.js?v=2"></script></body></html>
