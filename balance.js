@@ -4,13 +4,15 @@
   const number = new Intl.NumberFormat('es-VE', {maximumFractionDigits:2});
   const tableAmount = new Intl.NumberFormat('es-VE', {minimumFractionDigits:2, maximumFractionDigits:2});
   const cents = value => Math.round(Number(value) * 100);
+  const equalShare = (total, index, count) =>
+    Math.floor(total / count) + Number(index < total % count);
   const money = value => currency.format(value / 100);
   const dateLabel = date => date.split('-').reverse().join('/');
   const todayCaracas = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Caracas'}).format(new Date());
   const normalize = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const text = (tag, value) => Object.assign(document.createElement(tag), {textContent:value});
   const form = el('form');
-  let sequence = 0, attempt = null, saving = false;
+  let sequence = 0, attempt = null, editingJob = null, saving = false;
 
   function buildRows(data, payroll, day) {
     const rows = new Map();
@@ -30,10 +32,11 @@
       row.monto = cents(item.monto);
     }
     const equipment = new Map();
-    for (const item of availabilityExtra) {
-      const row = add(item.clave, item.nombre, {equipo:item.clave, trabajos:[]});
+    const equipmentRows = availabilityExtra.map(item => {
+      const row = add(item.clave, item.nombre, {equipo:item.clave, trabajos:[], empujes:[]});
       equipment.set(normalize(item.nombre), row);
-    }
+      return row;
+    });
     for (const item of data.trabajos) {
       const row = rows.get(item.equipo);
       row.trabajos.push(item);
@@ -76,10 +79,15 @@
         }
       }
     }
-    if (data.empujes?.length) {
-      const monto = data.empujes.reduce((sum, item) => sum + cents(item.monto), 0);
-      const toneladas = data.empujes.reduce((sum, item) => sum + Number(item.toneladas), 0);
-      add('empuje-buques','Empuje Buques',{empujes:data.empujes,monto,toneladas});
+    for (const item of data.empujes ?? []) {
+      const amount = cents(item.monto), tons = cents(item.toneladas);
+      equipmentRows.forEach((row, index) => {
+        const share = equalShare(amount, index, equipmentRows.length);
+        const tonShare = equalShare(tons, index, equipmentRows.length);
+        row.monto += share;
+        row.centitoneladas = (row.centitoneladas ?? 0) + tonShare;
+        row.empujes.push({...item, monto:share / 100, toneladas:tonShare / 100});
+      });
     }
     rows.set('general', general);
     for (const row of rows.values()) {
@@ -89,15 +97,22 @@
     return {rows, incomplete};
   }
 
-  function startEntry(row) {
+  function startEntry(row, job = null) {
     if (saving) return;
     attempt = null;
+    editingJob = job;
     form.reset();
     form.elements.equipo.value = row.equipo;
-    form.elements.fecha.value = el('fecha').value;
+    form.elements.fecha.value = job?.fecha ?? el('fecha').value;
+    if (job) {
+      form.elements.monto.value = Number(job.monto).toFixed(2).replace('.', ',');
+      form.elements.concepto.value = job.concepto;
+    }
     el('equipo').textContent = row.nombre;
+    el('form-titulo').textContent = job ? 'Editar producción' : 'Registrar producción';
     el('form-estado').textContent = '';
     form.hidden = false;
+    if (job) form.scrollIntoView({block:'nearest'});
     form.elements.monto.focus();
   }
 
@@ -114,16 +129,25 @@
       if (row.trabajos.length) {
         root.append(text('h4','Trabajos registrados'));
         const list = document.createElement('ul');
-        for (const job of row.trabajos) list.append(text('li', [dateLabel(job.fecha), job.concepto, money(cents(job.monto))].filter(Boolean).join(' · ')));
+        for (const job of row.trabajos) {
+          const item = text('li', [dateLabel(job.fecha), job.concepto, money(cents(job.monto))].filter(Boolean).join(' · '));
+          const edit = text('button', 'Editar');
+          edit.type = 'button';
+          edit.className = 'secondary';
+          edit.setAttribute('aria-label', 'Editar producción del ' + dateLabel(job.fecha) + ' · ' + row.nombre);
+          edit.onclick = () => startEntry(row, job);
+          item.append(' ', edit);
+          list.append(item);
+        }
         root.append(list);
       }
     }
-    if (row.empujes) {
+    if (row.empujes?.length) {
+      root.append(text('h4', 'Empuje Buques · Parte asignada'));
       const list = document.createElement('ul');
       for (const item of row.empujes) list.append(text('li',
         dateLabel(item.fecha)+' · '+item.buque+' · '+number.format(item.toneladas)+' Ton · '+money(cents(item.monto))));
       root.append(list);
-      return root;
     }
     const payroll = [], other = [];
     for (const expense of row.gastos) {
@@ -186,7 +210,10 @@
       button.dataset.key = key;
       unit.append(button);
       const value = metric(row.monto);
-      if (row.acarreo || row.empujes) value.append(text('small', number.format(row.toneladas ?? 0) + ' t'));
+      if (row.acarreo || row.empujes?.length) {
+        const tons = row.acarreo ? row.toneladas ?? 0 : row.centitoneladas / 100;
+        value.append(text('small', number.format(tons) + ' Ton'));
+      }
       summary.append(value, metric(row.costo), balanceMetric(row.monto - row.costo));
       const expanded = table.insertRow();
       expanded.className = 'balance-ampliado';
@@ -254,6 +281,7 @@
     form.hidden = true;
     form.reset();
     attempt = null;
+    editingJob = null;
   };
   form.onsubmit = async event => {
     event.preventDefault();
@@ -263,28 +291,34 @@
     const amount = monto.value.trim();
     const value = /^\d+(?:[.,]\d{1,2})?$/.test(amount) ? Number(amount.replace(',','.')) : NaN;
     const status = el('form-estado');
-    if (!(value > 0 && value < 1e12)) {
+    const job = editingJob;
+    if (!(value >= (job ? 0 : 0.01) && value < 1e12)) {
       status.textContent = 'Escribe el monto sin separador de miles y con hasta dos decimales.';
       monto.focus();
       return;
     }
     const body = {equipo:equipo.value, fecha:fecha.value, monto:value, concepto:concepto.value.trim()};
     const key = JSON.stringify(body);
-    if (attempt?.key !== key) attempt = {key, id:crypto.randomUUID()};
+    if (!job && attempt?.key !== key) attempt = {key, id:crypto.randomUUID()};
+    const request = job ? {
+      accion:'balance_editar_trabajo', id:job.id, ...body,
+      anterior:{fecha:job.fecha, monto:Number(job.monto), concepto:job.concepto},
+    } : {accion:'balance_registrar_trabajo', id:attempt.id, ...body};
     saving = true;
     const controls = [...form.elements];
     controls.forEach(control => control.disabled = true);
     status.textContent = 'Guardando…';
     try {
-      await requestProduction(session, {accion:'balance_registrar_trabajo', id:attempt.id, ...body});
+      await requestProduction(session, request);
       if (session !== bossSession) return;
       attempt = null;
+      editingJob = null;
       form.hidden = true;
       form.reset();
       el('fecha').value = body.fecha;
       if (await load(body.equipo)) {
         const notice = el('estado');
-        notice.textContent = ['Producción registrada.', notice.textContent].filter(Boolean).join(' ');
+        notice.textContent = [job ? 'Producción actualizada.' : 'Producción registrada.', notice.textContent].filter(Boolean).join(' ');
       }
     } catch (error) {
       if (session === bossSession) status.textContent = error.message;
@@ -312,6 +346,7 @@
     window.resetCortesAcarreo?.();
     sequence++;
     attempt = null;
+    editingJob = null;
     form.reset();
     form.hidden = true;
     el('form-estado').textContent = '';

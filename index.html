@@ -434,7 +434,7 @@ body.boss-authenticated #boss-login-screen{display:none}
     </div>
     <p id="balance-periodo" class="muted"></p>
     <form id="balance-form" class="card" hidden>
-      <h3>Registrar producción · <span id="balance-equipo"></span></h3>
+      <h3><span id="balance-form-titulo">Registrar producción</span> · <span id="balance-equipo"></span></h3>
       <input type="hidden" name="equipo">
       <div class="two">
         <label>Fecha del trabajo<input type="date" name="fecha" required></label>
@@ -501,7 +501,7 @@ body.boss-authenticated #boss-login-screen{display:none}
   </div>
   <div class="card cortes-card">
     <h2>Empuje Buques</h2>
-    <p class="muted">Producción conjunta de Bulldozer D8R, Payloader HL770 y Jumbo.</p>
+    <p class="muted">El balance reparte el importe y las toneladas en partes iguales entre Bulldozer D8R, Payloader HL770 y Jumbo.</p>
     <p id="buques-estado" role="status"></p>
     <table id="buques-tabla" class="balance-cuadro cortes-tabla" aria-label="Empuje de buques y saldos" hidden>
       <caption>Montos en USD</caption>
@@ -2060,4 +2060,4 @@ graphPeriod.onchange = () => {
   });
 })();
 
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=3"></script><script src="./balance.js?v=15"></script><script src="./avisos.js?v=2"></script></body></html>
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=16"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=3"></script><script src="./balance.js?v=16"></script><script src="./avisos.js?v=2"></script></body></html>
