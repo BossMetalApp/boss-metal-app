@@ -152,17 +152,37 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return reply({ok:true,resultado:data});
     }
-    if (["balance_produccion","balance_registrar_trabajo"].includes(body?.accion)) {
+    if (["balance_produccion","balance_registrar_trabajo","balance_editar_trabajo"].includes(body?.accion)) {
       if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar Producción y balance."},403);
       etapa = "balance_produccion";
-      if (body.accion === "balance_registrar_trabajo") {
+      if (body.accion !== "balance_produccion") {
+        const editing=body.accion==="balance_editar_trabajo";
         const {id,equipo,fecha,monto,concepto}=body;
+        const validAmount=(amount: unknown, minimum: number) => typeof amount==="number" &&
+          amount>=minimum && amount<1e12 && Number(amount.toFixed(2))===amount;
         if (!validId(id) || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ||
             !["equipo:d8r","equipo:hl770","equipo:jumbo"].includes(equipo) || !validDate(fecha) ||
-            typeof monto!=="number" || !(monto>0 && monto<1e12) || Number(monto.toFixed(2))!==monto ||
+            !validAmount(monto,editing?0:0.01) ||
             typeof concepto!=="string" || concepto.length>200)
           return reply({ok:false,mensaje:"Revisa el equipo, la fecha, el monto y el concepto."},400);
         const row={id,equipo,fecha,monto,concepto:concepto.trim()};
+        if (editing) {
+          const anterior=body.anterior;
+          if (!validDate(anterior?.fecha) || !validAmount(anterior?.monto,0) ||
+              typeof anterior?.concepto!=="string" || anterior.concepto.length>200)
+            return reply({ok:false,mensaje:"Vuelve a abrir el registro para editarlo."},400);
+          const {data,error}=await db.from("boss_produccion_equipos").update({fecha,monto,concepto:row.concepto})
+            .eq("id",id).eq("equipo",equipo).eq("fecha",anterior.fecha)
+            .eq("monto",anterior.monto).eq("concepto",anterior.concepto).select("id").maybeSingle();
+          if (error) throw error;
+          if (data) return reply({ok:true});
+          const {data:current,error:readError}=await db.from("boss_produccion_equipos")
+            .select("id,equipo,fecha,monto,concepto").eq("id",id).eq("equipo",equipo).maybeSingle();
+          if (readError) throw readError;
+          if (!current) return reply({ok:false,mensaje:"El registro de producción no está disponible."},404);
+          if (Object.entries(row).every(([key,value])=>current[key]===value)) return reply({ok:true});
+          return reply({ok:false,mensaje:"Este registro cambió. Actualiza el balance y vuelve a editarlo."},409);
+        }
         const {error}=await db.from("boss_produccion_equipos").insert(row);
         if (error?.code==="23505") {
           const {data,error:readError}=await db.from("boss_produccion_equipos").select("id,equipo,fecha,monto,concepto").eq("id",id).single();

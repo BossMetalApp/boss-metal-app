@@ -2,13 +2,17 @@ create table if not exists public.boss_produccion_equipos (
   id uuid primary key,
   equipo text not null check (equipo in ('equipo:d8r','equipo:hl770','equipo:jumbo')),
   fecha date not null,
-  monto numeric(14,2) not null check (monto > 0),
+  monto numeric(14,2) not null check (monto >= 0),
   concepto text not null check (length(concepto) <= 200)
 );
+alter table public.boss_produccion_equipos
+  drop constraint if exists boss_produccion_equipos_monto_check,
+  add constraint boss_produccion_equipos_monto_check check (monto >= 0);
 create index if not exists boss_produccion_equipos_fecha on public.boss_produccion_equipos(fecha);
 alter table public.boss_produccion_equipos enable row level security;
 revoke all on public.boss_produccion_equipos from public, anon, authenticated;
 grant select, insert on public.boss_produccion_equipos to service_role;
+grant update (fecha,monto,concepto) on public.boss_produccion_equipos to service_role;
 
 create or replace function public.boss_balance_produccion(p_desde date,p_hasta date)
 returns jsonb language sql stable set search_path=pg_catalog as $$
