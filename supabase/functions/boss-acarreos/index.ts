@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
       return reply({ok:true,gastos:data});
     }
     if (["cortes_listar","cortes_consultar","cortes_cerrar","cortes_abonar"].includes(body?.accion)) {
-      if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar o registrar cortes de acarreo."},403);
+      if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar o registrar cortes."},403);
       etapa = "cortes_acarreo";
       const {accion,desde,hasta,fecha}=body;
       const validPeriod=validDate(desde) && validDate(hasta) && desde<=hasta;

@@ -11,6 +11,21 @@ create table if not exists public.boss_cortes_acarreo (
   check (toneladas_aprobadas=toneladas_registradas or observacion<>'')
 );
 
+alter table public.boss_cortes_acarreo
+  add column if not exists equipo text,
+  add column if not exists importe_equipo numeric(16,2),
+  alter column toneladas_registradas drop not null,
+  alter column toneladas_aprobadas drop not null,
+  alter column tarifa drop not null,
+  drop constraint if exists boss_cortes_tipo_check,
+  add constraint boss_cortes_tipo_check check (
+    (equipo is null and importe_equipo is null and toneladas_registradas is not null
+      and toneladas_aprobadas is not null and tarifa is not null)
+    or (equipo in ('equipo:d8r','equipo:hl770','equipo:jumbo') and equipo is not null
+      and importe_equipo is not null and importe_equipo>0
+      and toneladas_registradas is null and toneladas_aprobadas is null and tarifa is null)
+  );
+
 create table if not exists public.boss_abonos_acarreo (
   id uuid primary key,
   corte uuid not null references public.boss_cortes_acarreo(id),
@@ -34,6 +49,7 @@ declare
   dia date:=(p->>'fecha')::date;
   corte_id uuid:=(p->>'corte')::uuid;
   registradas numeric;
+  equipo_corte text:=nullif(p->>'equipo','');
   vista numeric:=(p->>'registradas')::numeric;
   aprobadas numeric:=(p->>'aprobadas')::numeric;
   precio numeric:=(p->>'tarifa')::numeric;
@@ -44,8 +60,11 @@ declare
   abono public.boss_abonos_acarreo%rowtype;
   total_abonos numeric;
 begin
+  if equipo_corte is not null and equipo_corte not in ('equipo:d8r','equipo:hl770','equipo:jumbo') then
+    raise exception 'Selecciona un equipo válido.' using errcode='22023';
+  end if;
   if accion='cortes_listar' then
-    return coalesce((select jsonb_agg(to_jsonb(c)||jsonb_build_object('abonos',a.detalle,'abonado',a.total,'pendiente',c.importe-a.total)
+    return coalesce((select jsonb_agg(to_jsonb(c)||jsonb_build_object('abonos',a.detalle,'abonado',a.total,'importe',coalesce(c.importe,c.importe_equipo),'pendiente',coalesce(c.importe,c.importe_equipo)-a.total)
                                       order by c.hasta desc,c.desde desc)
       from public.boss_cortes_acarreo c
       cross join lateral (
@@ -53,13 +72,19 @@ begin
                           order by b.fecha desc,b.creado_en desc,b.id),'[]'::jsonb) as detalle,
                coalesce(sum(b.monto),0) as total
         from public.boss_abonos_acarreo b where b.corte=c.id
-      ) a),'[]'::jsonb);
+      ) a
+      where (c.equipo is not null)=coalesce(p->>'tipo'='equipos',false)),'[]'::jsonb);
   elsif accion in ('cortes_consultar','cortes_cerrar') then
     if inicio is null or fin is null or inicio>fin then
       raise exception 'Revisa las fechas del corte.' using errcode='22023';
     end if;
     if accion='cortes_cerrar' then
-      if id_solicitado is null or vista is null or aprobadas is null or precio is null
+      if equipo_corte is not null then
+        if id_solicitado is null or vista is null or vista<=0 or vista>=1e12
+           or vista<>round(vista,2) or length(nota)>300 then
+          raise exception 'Consulta la producción del equipo antes de cerrar el corte.' using errcode='22023';
+        end if;
+      elsif id_solicitado is null or vista is null or aprobadas is null or precio is null
          or aprobadas<=0 or aprobadas>=1e12 or precio<=0 or precio>=1e8 or round(aprobadas*precio,2) not between 0.01 and 99999999999.99
          or aprobadas<>round(aprobadas,2) or precio<>round(precio,2) or length(nota)>300 then
         raise exception 'Revisa las toneladas aprobadas, la tarifa y la observación.' using errcode='22023';
@@ -68,15 +93,26 @@ begin
       perform pg_advisory_xact_lock(73101,1);
       select * into corte from public.boss_cortes_acarreo c where c.id=id_solicitado;
       if found then
-        if (corte.desde,corte.hasta,corte.toneladas_registradas,corte.toneladas_aprobadas,corte.tarifa,corte.observacion)
-           is distinct from (inicio,fin,vista,aprobadas,precio,nota) then
+        if (corte.desde,corte.hasta,corte.equipo,coalesce(corte.toneladas_registradas,corte.importe_equipo),corte.toneladas_aprobadas,corte.tarifa,corte.observacion)
+           is distinct from (inicio,fin,equipo_corte,vista,aprobadas,precio,nota) then
           raise exception 'Este corte ya se guardó con otros datos.' using errcode='22023';
         end if;
         return '{}'::jsonb;
       end if;
-      if exists(select 1 from public.boss_cortes_acarreo c where c.desde<=fin and c.hasta>=inicio) then
+      if exists(select 1 from public.boss_cortes_acarreo c where c.equipo is not distinct from equipo_corte and c.desde<=fin and c.hasta>=inicio) then
         raise exception 'El período coincide con otro corte. Ajusta las fechas.' using errcode='22023';
       end if;
+    end if;
+    if equipo_corte is not null then
+      select coalesce(sum(t.monto),0) into registradas
+      from public.boss_produccion_equipos t where t.equipo=equipo_corte and t.fecha between inicio and fin;
+      if accion='cortes_consultar' then return jsonb_build_object('importe',registradas); end if;
+      if vista<>registradas then
+        raise exception 'Cambió la producción del período. Consulta los trabajos nuevamente.' using errcode='22023';
+      end if;
+      insert into public.boss_cortes_acarreo(id,desde,hasta,equipo,importe_equipo,observacion)
+        values(id_solicitado,inicio,fin,equipo_corte,registradas,nota);
+      return '{}'::jsonb;
     end if;
     registradas:=round((public.boss_resumen_operacion(inicio,fin)->>'toneladas')::numeric,2);
     if accion='cortes_consultar' then
@@ -105,7 +141,7 @@ begin
       return '{}'::jsonb;
     end if;
     select coalesce(sum(b.monto),0) into total_abonos from public.boss_abonos_acarreo b where b.corte=corte_id;
-    if importe_abono>corte.importe-total_abonos then
+    if importe_abono>coalesce(corte.importe,corte.importe_equipo)-total_abonos then
       raise exception 'El abono supera el saldo pendiente del corte.' using errcode='22023';
     end if;
     insert into public.boss_abonos_acarreo(id,corte,fecha,monto,referencia) values(id_solicitado,corte_id,dia,importe_abono,ref);
@@ -120,6 +156,7 @@ grant execute on function public.boss_cortes_acarreo_rpc(jsonb) to service_role;
 do $test$
 declare
   corte_id uuid:=gen_random_uuid();
+  corte_equipo_id uuid:=gen_random_uuid();
   orden jsonb;
   abono jsonb;
   resumen jsonb;
@@ -156,6 +193,27 @@ begin
     where value->>'id'=corte_id::text and (value->>'pendiente')::numeric=0 and jsonb_array_length(value->'abonos')=2) then
     raise exception 'Corte liquidado incorrectamente';
   end if;
+  insert into public.boss_produccion_equipos(id,equipo,fecha,monto,concepto)
+    values(gen_random_uuid(),'equipo:d8r','1898-11-10',100,'Prueba'),
+          (gen_random_uuid(),'equipo:d8r','1898-11-11',25.50,'Prueba'),
+          (gen_random_uuid(),'equipo:jumbo','1898-11-10',20,'Prueba');
+  orden:=jsonb_build_object('accion','cortes_cerrar','id',corte_equipo_id,'desde','1898-11-01','hasta','1898-11-15',
+    'equipo','equipo:d8r','registradas',125.50);
+  perform public.boss_cortes_acarreo_rpc(orden);
+  perform public.boss_cortes_acarreo_rpc(orden);
+  perform public.boss_cortes_acarreo_rpc(orden||jsonb_build_object('id',gen_random_uuid(),'equipo','equipo:jumbo','registradas',20));
+  begin
+    perform public.boss_cortes_acarreo_rpc(orden||jsonb_build_object('id',gen_random_uuid()));
+    raise exception 'Se permitió duplicar el período del mismo equipo';
+  exception when invalid_parameter_value then null;
+  end;
+  perform public.boss_cortes_acarreo_rpc(jsonb_build_object('accion','cortes_abonar','corte',corte_equipo_id,'id',gen_random_uuid(),
+    'fecha','1898-11-20','monto',100));
+  if not exists(select 1 from jsonb_array_elements(public.boss_cortes_acarreo_rpc('{"accion":"cortes_listar","tipo":"equipos"}'))
+    where value->>'id'=corte_equipo_id::text and (value->>'pendiente')::numeric=25.50)
+    or exists(select 1 from jsonb_array_elements(public.boss_cortes_acarreo_rpc('{"accion":"cortes_listar"}'))
+    where value->>'id'=corte_equipo_id::text)
+  then raise exception 'Los cortes de equipos no conservaron su saldo o separación'; end if;
   raise exception using errcode='ZX002',message='Revertir datos de prueba de cortes';
 exception when sqlstate 'ZX002' then null;
 end $test$;
