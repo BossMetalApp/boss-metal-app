@@ -138,12 +138,12 @@ Deno.serve(async (req) => {
       if(error)throw error;
       return reply({ok:true,gastos:data});
     }
-    if (["cortes_listar","cortes_consultar","cortes_cerrar","cortes_abonar","cortes_produccion_buques","cortes_reparto_buque"].includes(body?.accion)) {
+    if (["cortes_listar","cortes_consultar","cortes_cerrar","cortes_abonar","cortes_produccion_buques","cortes_reparto_buque","cortes_editar_buque"].includes(body?.accion)) {
       if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar o registrar cortes."},403);
       etapa = "cortes_acarreo";
       const {accion,desde,hasta,fecha}=body;
       const validPeriod=validDate(desde) && validDate(hasta) && desde<=hasta;
-      if ((["cortes_consultar","cortes_cerrar","cortes_produccion_buques"].includes(accion) && !validPeriod) ||
+      if ((["cortes_consultar","cortes_cerrar","cortes_produccion_buques","cortes_editar_buque"].includes(accion) && !validPeriod) ||
           (accion==="cortes_abonar" && !validDate(fecha)))
         return reply({ok:false,mensaje:"Revisa las fechas."},400);
       const {data,error}=await db.rpc("boss_cortes_acarreo_rpc",{p:body});

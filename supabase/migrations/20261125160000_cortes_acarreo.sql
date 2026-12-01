@@ -80,7 +80,8 @@ begin
   if equipo_corte is not null and equipo_corte not in ('equipo:d8r','equipo:hl770','equipo:jumbo') then
     raise exception 'Selecciona un equipo válido.' using errcode='22023';
   end if;
-  if (accion='cortes_cerrar' and tipo_corte='buques' and p ? 'reparto') or accion='cortes_reparto_buque' then
+  if ((accion='cortes_cerrar' and tipo_corte='buques' or accion='cortes_editar_buque') and p ? 'reparto')
+     or accion='cortes_reparto_buque' then
     if jsonb_typeof(p->'reparto') is distinct from 'array' then
       raise exception 'Los porcentajes deben sumar 100 %%.' using errcode='22023';
     end if;
@@ -122,13 +123,35 @@ begin
     end if;
     update public.boss_cortes_acarreo set reparto=reparto_nuevo where id=corte_id;
     return '{}'::jsonb;
-  elsif accion='cortes_cerrar' and tipo_corte='buques' then
-    if id_solicitado is null or inicio is null or fin is distinct from inicio or length(nombre_buque) not between 1 and 120
+  elsif (accion='cortes_cerrar' and tipo_corte='buques') or accion='cortes_editar_buque' then
+    if inicio is null or fin is distinct from inicio or length(nombre_buque) not between 1 and 120
        or toneladas_empuje is null or toneladas_empuje<=0 or toneladas_empuje>=1e12 or toneladas_empuje<>round(toneladas_empuje,2)
        or monto_empuje is null or monto_empuje<=0 or monto_empuje>=1e12 or monto_empuje<>round(monto_empuje,2)
        or length(nota)>300 then
       raise exception 'Revisa la fecha, el nombre del buque, las toneladas y el importe.' using errcode='22023';
     end if;
+    if accion='cortes_editar_buque' then
+      select * into corte from public.boss_cortes_acarreo c where c.id=corte_id and c.buque is not null for update;
+      if not found then raise exception 'Selecciona un corte de buque válido.' using errcode='22023'; end if;
+      if not (p ? 'reparto') then reparto_nuevo:=corte.reparto; end if;
+      if (corte.desde,corte.buque,corte.toneladas_buque,corte.importe_equipo,corte.observacion,corte.reparto)
+         is not distinct from (inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo) then
+        return '{}'::jsonb;
+      end if;
+      if jsonb_build_object('desde',corte.desde,'buque',corte.buque,'toneladas_buque',corte.toneladas_buque,
+                            'importe',corte.importe_equipo,'observacion',corte.observacion,'reparto',corte.reparto)
+         is distinct from p->'anterior' then
+        raise exception 'El corte cambió. Actualiza la app y vuelve a editarlo.' using errcode='22023';
+      end if;
+      select coalesce(sum(b.monto),0) into total_abonos from public.boss_abonos_acarreo b where b.corte=corte_id;
+      if monto_empuje<total_abonos then
+        raise exception 'El importe del corte debe cubrir los abonos ya registrados.' using errcode='22023';
+      end if;
+      update public.boss_cortes_acarreo set desde=inicio,hasta=inicio,buque=nombre_buque,
+        toneladas_buque=toneladas_empuje,importe_equipo=monto_empuje,observacion=nota,reparto=reparto_nuevo where id=corte_id;
+      return '{}'::jsonb;
+    end if;
+    if id_solicitado is null then raise exception 'Identificador de corte inválido.' using errcode='22023'; end if;
     insert into public.boss_cortes_acarreo(id,desde,hasta,buque,toneladas_buque,importe_equipo,observacion,reparto)
       values(id_solicitado,inicio,inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo) on conflict (id) do nothing;
     if not found and not exists(select 1 from public.boss_cortes_acarreo c where c.id=id_solicitado
