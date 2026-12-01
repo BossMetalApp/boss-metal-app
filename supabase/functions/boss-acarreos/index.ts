@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
       if(error)throw error;
       return reply({ok:true,gastos:data});
     }
-    if (["cortes_listar","cortes_consultar","cortes_cerrar","cortes_abonar","cortes_produccion_buques"].includes(body?.accion)) {
+    if (["cortes_listar","cortes_consultar","cortes_cerrar","cortes_abonar","cortes_produccion_buques","cortes_reparto_buque"].includes(body?.accion)) {
       if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar o registrar cortes."},403);
       etapa = "cortes_acarreo";
       const {accion,desde,hasta,fecha}=body;
