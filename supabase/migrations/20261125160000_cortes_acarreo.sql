@@ -14,15 +14,20 @@ create table if not exists public.boss_cortes_acarreo (
 alter table public.boss_cortes_acarreo
   add column if not exists equipo text,
   add column if not exists importe_equipo numeric(16,2),
+  add column if not exists buque text,
+  add column if not exists toneladas_buque numeric(14,2),
   alter column toneladas_registradas drop not null,
   alter column toneladas_aprobadas drop not null,
   alter column tarifa drop not null,
   drop constraint if exists boss_cortes_tipo_check,
   add constraint boss_cortes_tipo_check check (
-    (equipo is null and importe_equipo is null and toneladas_registradas is not null
+    (equipo is null and buque is null and toneladas_buque is null and importe_equipo is null and toneladas_registradas is not null
       and toneladas_aprobadas is not null and tarifa is not null)
-    or (equipo in ('equipo:d8r','equipo:hl770','equipo:jumbo') and equipo is not null
+    or (equipo in ('equipo:d8r','equipo:hl770','equipo:jumbo') and equipo is not null and buque is null and toneladas_buque is null
       and importe_equipo is not null and importe_equipo>0
+      and toneladas_registradas is null and toneladas_aprobadas is null and tarifa is null)
+    or (buque is not null and length(btrim(buque)) between 1 and 120 and equipo is null
+      and toneladas_buque is not null and toneladas_buque>0 and importe_equipo is not null and importe_equipo>0
       and toneladas_registradas is null and toneladas_aprobadas is null and tarifa is null)
   );
 
@@ -49,6 +54,10 @@ declare
   dia date:=(p->>'fecha')::date;
   corte_id uuid:=(p->>'corte')::uuid;
   registradas numeric;
+  tipo_corte text:=coalesce(p->>'tipo','acarreo');
+  nombre_buque text:=btrim(coalesce(p->>'buque',''));
+  toneladas_empuje numeric:=(p->>'toneladas_buque')::numeric;
+  monto_empuje numeric:=(p->>'importe')::numeric;
   equipo_corte text:=nullif(p->>'equipo','');
   vista numeric:=(p->>'registradas')::numeric;
   aprobadas numeric:=(p->>'aprobadas')::numeric;
@@ -63,7 +72,12 @@ begin
   if equipo_corte is not null and equipo_corte not in ('equipo:d8r','equipo:hl770','equipo:jumbo') then
     raise exception 'Selecciona un equipo válido.' using errcode='22023';
   end if;
-  if accion='cortes_listar' then
+  if accion='cortes_produccion_buques' then
+    if inicio is null or fin is null or inicio>fin then raise exception 'Revisa las fechas.' using errcode='22023'; end if;
+    return coalesce((select jsonb_agg(jsonb_build_object('buque',c.buque,'fecha',c.desde,'monto',c.importe_equipo,
+      'toneladas',c.toneladas_buque) order by c.desde,c.id)
+      from public.boss_cortes_acarreo c where c.buque is not null and c.desde between inicio and fin),'[]'::jsonb);
+  elsif accion='cortes_listar' then
     return coalesce((select jsonb_agg(to_jsonb(c)||jsonb_build_object('abonos',a.detalle,'abonado',a.total,'importe',coalesce(c.importe,c.importe_equipo),'pendiente',coalesce(c.importe,c.importe_equipo)-a.total)
                                       order by c.hasta desc,c.desde desc)
       from public.boss_cortes_acarreo c
@@ -73,7 +87,21 @@ begin
                coalesce(sum(b.monto),0) as total
         from public.boss_abonos_acarreo b where b.corte=c.id
       ) a
-      where (c.equipo is not null)=coalesce(p->>'tipo'='equipos',false)),'[]'::jsonb);
+      where case when c.buque is not null then 'buques' when c.equipo is not null then 'equipos' else 'acarreo' end=tipo_corte),'[]'::jsonb);
+  elsif accion='cortes_cerrar' and tipo_corte='buques' then
+    if id_solicitado is null or inicio is null or fin is distinct from inicio or length(nombre_buque) not between 1 and 120
+       or toneladas_empuje is null or toneladas_empuje<=0 or toneladas_empuje>=1e12 or toneladas_empuje<>round(toneladas_empuje,2)
+       or monto_empuje is null or monto_empuje<=0 or monto_empuje>=1e12 or monto_empuje<>round(monto_empuje,2)
+       or length(nota)>300 then
+      raise exception 'Revisa la fecha, el nombre del buque, las toneladas y el importe.' using errcode='22023';
+    end if;
+    insert into public.boss_cortes_acarreo(id,desde,hasta,buque,toneladas_buque,importe_equipo,observacion)
+      values(id_solicitado,inicio,inicio,nombre_buque,toneladas_empuje,monto_empuje,nota) on conflict (id) do nothing;
+    if not found and not exists(select 1 from public.boss_cortes_acarreo c where c.id=id_solicitado
+       and (c.desde,c.buque,c.toneladas_buque,c.importe_equipo,c.observacion)=(inicio,nombre_buque,toneladas_empuje,monto_empuje,nota)) then
+      raise exception 'Este corte ya se guardó con otros datos.' using errcode='22023';
+    end if;
+    return '{}'::jsonb;
   elsif accion in ('cortes_consultar','cortes_cerrar') then
     if inicio is null or fin is null or inicio>fin then
       raise exception 'Revisa las fechas del corte.' using errcode='22023';
@@ -99,7 +127,7 @@ begin
         end if;
         return '{}'::jsonb;
       end if;
-      if exists(select 1 from public.boss_cortes_acarreo c where c.equipo is not distinct from equipo_corte and c.desde<=fin and c.hasta>=inicio) then
+      if exists(select 1 from public.boss_cortes_acarreo c where c.buque is null and c.equipo is not distinct from equipo_corte and c.desde<=fin and c.hasta>=inicio) then
         raise exception 'El período coincide con otro corte. Ajusta las fechas.' using errcode='22023';
       end if;
     end if;
@@ -157,6 +185,7 @@ do $test$
 declare
   corte_id uuid:=gen_random_uuid();
   corte_equipo_id uuid:=gen_random_uuid();
+  corte_buque_id uuid:=gen_random_uuid();
   orden jsonb;
   abono jsonb;
   resumen jsonb;
@@ -214,6 +243,16 @@ begin
     or exists(select 1 from jsonb_array_elements(public.boss_cortes_acarreo_rpc('{"accion":"cortes_listar"}'))
     where value->>'id'=corte_equipo_id::text)
   then raise exception 'Los cortes de equipos no conservaron su saldo o separación'; end if;
+  orden:=jsonb_build_object('accion','cortes_cerrar','id',corte_buque_id,'tipo','buques','desde','1898-11-10','hasta','1898-11-10',
+    'buque','Buque de prueba','toneladas_buque',250.25,'importe',600);
+  perform public.boss_cortes_acarreo_rpc(orden);
+  perform public.boss_cortes_acarreo_rpc(orden);
+  perform public.boss_cortes_acarreo_rpc(jsonb_build_object('accion','cortes_abonar','corte',corte_buque_id,'id',gen_random_uuid(),
+    'fecha','1898-11-20','monto',600));
+  if not exists(select 1 from jsonb_array_elements(public.boss_cortes_acarreo_rpc('{"accion":"cortes_listar","tipo":"buques"}'))
+    where value->>'id'=corte_buque_id::text and (value->>'pendiente')::numeric=0)
+    or jsonb_array_length(public.boss_cortes_acarreo_rpc('{"accion":"cortes_produccion_buques","desde":"1898-11-10","hasta":"1898-11-10"}'))<>1
+    then raise exception 'El corte del buque no quedó pagado o se contabilizó más de una vez'; end if;
   raise exception using errcode='ZX002',message='Revertir datos de prueba de cortes';
 exception when sqlstate 'ZX002' then null;
 end $test$;
