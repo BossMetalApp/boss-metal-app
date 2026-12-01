@@ -17,6 +17,7 @@ function configurarCortes(prefix, buques = false) {
   const shareFields = buques ? ['porcentaje_d8r','porcentaje_hl770','porcentaje_jumbo']
     .map(name => creation.elements.namedItem(name)) : [];
   const shareFormat = new Intl.NumberFormat('es-VE',{maximumFractionDigits:2});
+  const defaultShares = [3334,3333,3333];
 
   function readShares() {
     return shareFields.map(field => Math.round(decimal(field.value) * 100));
@@ -31,11 +32,17 @@ function configurarCortes(prefix, buques = false) {
 
   function setupShipForm(cut = null) {
     editingCut = cut;
-    const fields = el('datos');
-    fields.hidden = fields.disabled = !!cut;
-    el('form-titulo').textContent = cut ? 'Editar reparto · ' + cut.buque : 'Registrar empuje';
-    el('guardar').textContent = cut ? 'Guardar reparto' : 'Guardar empuje';
-    const shares = cut?.reparto ?? [3334,3333,3333];
+    el('form-titulo').textContent = cut ? 'Editar corte' : 'Registrar empuje';
+    el('guardar').textContent = cut ? 'Guardar cambios' : 'Guardar empuje';
+    if (cut) {
+      const {buque,fecha,toneladas,importe,observacion} = creation.elements;
+      buque.value = cut.buque;
+      fecha.value = cut.desde;
+      toneladas.value = Number(cut.toneladas_buque).toFixed(2).replace('.', ',');
+      importe.value = Number(cut.importe).toFixed(2).replace('.', ',');
+      observacion.value = cut.observacion;
+    }
+    const shares = cut?.reparto ?? defaultShares;
     shareFields.forEach((field,index) => field.value = shareFormat.format(shares[index] / 100));
     updateShareTotal();
   }
@@ -80,9 +87,6 @@ function configurarCortes(prefix, buques = false) {
     const metrics = buques ? [
       ['Fecha de empuje', date(cut.desde)],
       ['Toneladas empujadas', number.format(cut.toneladas_buque)+' Ton'],
-      ['Reparto', cut.reparto ?
-        cut.reparto.map((share,index) => availabilityExtra[index].nombre + ' ' + shareFormat.format(share / 100) + ' %').join(' · ') :
-        'Partes iguales'],
     ] : [
       ['Toneladas registradas', number.format(cut.toneladas_registradas)+' Ton'],
       ['Toneladas aprobadas', number.format(cut.toneladas_aprobadas)+' Ton'],
@@ -90,9 +94,28 @@ function configurarCortes(prefix, buques = false) {
     ];
     for (const [label,value] of metrics) info.append(text('dt',label),text('dd',value));
     root.append(info);
-    if (cut.observacion) root.append(text('p',cut.observacion));
     if (buques) {
-      const edit = text('button','Editar reparto');
+      root.append(text('h4','Reparto entre equipos'));
+      if (cut.reparto) {
+        const shares = document.createElement('dl');
+        shares.className = 'buques-reparto';
+        availabilityExtra.forEach(({nombre},index) =>
+          shares.append(text('dt',nombre),text('dd',shareFormat.format(cut.reparto[index] / 100)+' %')));
+        root.append(shares);
+      } else {
+        root.append(text('p','Partes iguales'));
+      }
+    }
+    if (cut.observacion) root.append(text('p',cut.observacion));
+    root.append(text('h4','Abonos del corte'));
+    if (!cut.abonos.length) root.append(text('p','Aún no hay abonos.'));
+    for (const abono of cut.abonos) {
+      root.append(text('p',[date(abono.fecha),abono.referencia,money(abono.monto)].filter(Boolean).join(' · ')));
+    }
+    const actions = document.createElement('div');
+    actions.className = 'cortes-acciones';
+    if (buques) {
+      const edit = text('button','Editar corte');
       edit.type = 'button';
       edit.className = 'secondary';
       edit.onclick = () => {
@@ -103,21 +126,17 @@ function configurarCortes(prefix, buques = false) {
         setupShipForm(cut);
         creation.hidden = false;
         creation.scrollIntoView({block:'nearest'});
-        shareFields[0].focus();
+        creation.elements.buque.focus();
       };
-      root.append(edit);
-    }
-    root.append(text('h4','Abonos del corte'));
-    if (!cut.abonos.length) root.append(text('p','Aún no hay abonos.'));
-    for (const abono of cut.abonos) {
-      root.append(text('p',[date(abono.fecha),abono.referencia,money(abono.monto)].filter(Boolean).join(' · ')));
+      actions.append(edit);
     }
     if (Number(cut.pendiente)>0) {
       const button = text('button','+ Registrar abono');
       button.type = 'button';
       button.onclick = () => beginPayment(cut);
-      root.append(button);
+      actions.append(button);
     }
+    if (actions.childElementCount) root.append(actions);
     return root;
   }
 
@@ -287,27 +306,24 @@ function configurarCortes(prefix, buques = false) {
         el('consulta').textContent = 'Los porcentajes deben sumar 100 %.';
         return;
       }
-      if (editingCut) {
-        const cut = editingCut;
-        return save(creation,{accion:'cortes_reparto_buque',corte:cut.id,reparto,reparto_anterior:cut.reparto ?? null},
-          cutAttempt,'Reparto actualizado.',() => {
-            open = cut.id;
-            cutAttempt = null;
-            editingCut = null;
-            window.recargarTablaBalance();
-          });
-      }
       const {buque,fecha,toneladas,importe,observacion} = creation.elements;
       const tons = decimal(toneladas.value), amount = decimal(importe.value);
       if (!(tons>0 && amount>0) || !buque.value.trim()) {
         el('consulta').textContent = 'Ingresa el nombre, las toneladas y el importe acordado.';
         return;
       }
-      return save(creation,{accion:'cortes_cerrar',tipo:'buques',buque:buque.value.trim(),desde:fecha.value,hasta:fecha.value,
-        toneladas_buque:tons,importe:amount,observacion:observacion.value.trim(),reparto},
-        cutAttempt,'Empuje registrado.',id => {
-          open = id;
+      const cut = editingCut;
+      const fields = {tipo:'buques',buque:buque.value.trim(),desde:fecha.value,hasta:fecha.value,
+        toneladas_buque:tons,importe:amount,observacion:observacion.value.trim()};
+      if (!cut || cut.reparto || reparto.some((value,index) => value !== defaultShares[index])) fields.reparto = reparto;
+      const body = cut ? {...fields, accion:'cortes_editar_buque', corte:cut.id, anterior:{
+        desde:cut.desde, buque:cut.buque, toneladas_buque:Number(cut.toneladas_buque),
+        importe:Number(cut.importe), observacion:cut.observacion, reparto:cut.reparto ?? null,
+      }} : {...fields, accion:'cortes_cerrar'};
+      return save(creation,body,cutAttempt,cut?'Corte actualizado.':'Empuje registrado.',id => {
+          open = cut?.id ?? id;
           cutAttempt = null;
+          editingCut = null;
           window.recargarTablaBalance();
         });
     };
