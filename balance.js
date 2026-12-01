@@ -58,7 +58,7 @@
         if (line.pending) incomplete = true;
         if (line.fixed) {
           if (line.pay) general.gastos.push({
-            fecha:day ?? report.desde, concepto:line.w.nombre, monto:line.pay, partida:'Nómina fija',
+            fecha:report.hasta, concepto:line.w.nombre, monto:line.pay, partida:'Nómina fija',
           });
           continue;
         }

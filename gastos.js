@@ -355,7 +355,7 @@ async function load(){
       const day=mode==='Día'?date:null;
       for(const row of window.filasNominaParaGastos(report,day)){
         if(row.pending)incomplete=true;
-        if(row.pay)rows.push([day||report.desde,nombrePuesto(row.w.nombre)+(day?'':' · '+report.desde+' al '+report.hasta),row.pay,'Nómina','']);
+        if(row.pay)rows.push([row.fixed?report.hasta:(day||report.desde),nombrePuesto(row.w.nombre)+(day?'':' · '+report.desde+' al '+report.hasta),row.pay,'Nómina','']);
       }
     }
     if(seq!==version || session!==bossSession)return false;
