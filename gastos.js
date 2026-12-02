@@ -2,6 +2,8 @@
 const by=id=>document.getElementById('gasto-'+id);
 const fmt=n=>new Intl.NumberFormat('es-VE',{style:'currency',currency:'USD'}).format(n);
 const dayLabel=new Intl.DateTimeFormat('es-VE',{day:'numeric',month:'short',timeZone:'UTC'});
+const caracasDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'});
+const todayInCaracas=()=>caracasDate.format(new Date());
 function text(tag,value){
   const node=document.createElement(tag);
   node.textContent=value;
@@ -226,7 +228,7 @@ function drawBalance(){
   by('saldo').replaceChildren(pendiente,totales);
   by('reponer').hidden=bossSession.usuario!=='Admin' || saldo<=0;
   const f=by('pago').elements;
-  if(!f.dia.value)f.dia.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+  if(!f.dia.value)f.dia.value=todayInCaracas();
   mostrarMontoReposicion();
   box.replaceChildren();
   const payments=replenishments().sort((a,b)=>b.fecha.localeCompare(a.fecha));
@@ -323,12 +325,12 @@ window.resetGastos=()=>{
   clearBalance();by('pago').reset();mostrarMontoReposicion();by('reponer').open=false;paymentAttempt=null;
   version++;entries=[];pending=null;form.reset();form.hidden=true;
   by('groups').replaceChildren();by('total').textContent='';by('period').textContent='';
-  by('status').textContent='';by('date').value='';by('mensual').checked=true;$('gastos-tab').hidden=true;
+  by('status').textContent='';by('date').value='';by('dia').checked=true;$('gastos-tab').hidden=true;
 };
 async function load(){
   const session=bossSession,seq=++version;
   if(!isBossAdmin(session))return false;
-  if(!by('date').value)by('date').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+  if(!by('date').value)by('date').value=todayInCaracas();
   const date=by('date').value,mode=document.querySelector('input[name="gasto-periodo"]:checked').value;
   const [desde,hasta]=bounds(date,mode);
   clearBalance();by('exportar').disabled=true;by('status').textContent='Consultando gastos y nómina…';
@@ -364,7 +366,8 @@ async function load(){
   }catch(error){if(seq===version)by('status').textContent=error.message;return false;}
 }
 window.abrirGastos=()=>{
-  by('mensual').checked=true;
+  by('dia').checked=true;
+  by('date').value=todayInCaracas();
   return load();
 };
 window.actualizarGastos=load;
@@ -375,7 +378,16 @@ function mostrarOtro(){
   form.elements.otro.required=otro;
 }
 form.elements.unit.onchange=mostrarOtro;
-by('add').onclick=()=>{if(form.hidden){form.elements.pagador.value=bossSession.usuario;form.elements.day.value=by('date').value;form.elements.unit.value='General';mostrarOtro();}form.hidden=false;form.scrollIntoView();};
+by('add').onclick=()=>{
+  if(form.hidden){
+    form.elements.pagador.value=bossSession.usuario;
+    form.elements.day.value=todayInCaracas();
+    form.elements.unit.value='General';
+    mostrarOtro();
+  }
+  form.hidden=false;
+  form.scrollIntoView();
+};
 by('cancel').onclick=()=>{if(!saving){form.reset();form.hidden=true;pending=null;}};
 form.onsubmit=async event=>{
   event.preventDefault();if(saving || !isBossAdmin(bossSession))return;
