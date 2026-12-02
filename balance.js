@@ -109,6 +109,8 @@
     return {rows, incomplete};
   }
 
+  window.calcularFilasBalance = buildRows;
+
   function startEntry(row, job = null) {
     if (saving) return;
     attempt = null;
