@@ -152,6 +152,35 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return reply({ok:true,resultado:data});
     }
+    if (["ganancias_resumen","ganancias_inversion"].includes(body?.accion)) {
+      if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar ganancias e inversiones."},403);
+      etapa = "ganancias";
+      if (body.accion === "ganancias_resumen") {
+        if (body.mes != null && !validDate(body.mes)) return reply({ok:false,mensaje:"Revisa el mes solicitado."},400);
+        const {data,error}=await db.rpc("boss_ganancias_resumen",{p_actor:account.usuario,p_mes:body.mes??null});
+        if(error?.code==="22023")return reply({ok:false,mensaje:error.message},400);
+        if(error)throw error;
+        return reply({ok:true,...data});
+      }
+      const {equipo,monto,revision}=body;
+      if(typeof equipo!=="string" || (!/^acarreo:[A-Za-z0-9-]{1,12}$/.test(equipo) &&
+        !["equipo:d8r","equipo:hl770","equipo:jumbo"].includes(equipo)) || typeof monto!=="number" ||
+        !(monto>=0 && monto<1e12) || Number(monto.toFixed(2))!==monto ||
+        !Number.isInteger(revision) || revision<0 || revision>=2147483647)
+        return reply({ok:false,mensaje:"Revisa la unidad y el importe de la inversión."},400);
+      const table=db.from("boss_inversion_equipos");
+      const next={monto,revision:revision+1};
+      const write=revision
+        ? table.update(next).eq("equipo",equipo).eq("revision",revision)
+        : table.insert({equipo,...next});
+      const {data,error}=await write.select("equipo,monto,revision").maybeSingle();
+      if(error && error.code!=="23505")throw error;
+      if(data)return reply({ok:true,inversion:data});
+      const current=await db.from("boss_inversion_equipos").select("equipo,monto,revision").eq("equipo",equipo).maybeSingle();
+      if(current.error)throw current.error;
+      if(current.data && Number(current.data.monto)===monto)return reply({ok:true,inversion:current.data});
+      return reply({ok:false,mensaje:"La inversión cambió en otra sesión. Actualiza antes de editarla."},409);
+    }
     if (["balance_produccion","balance_registrar_trabajo","balance_editar_trabajo"].includes(body?.accion)) {
       if (account.usuario !== "Admin") return reply({ok:false,mensaje:"Solo Admin puede consultar Producción y balance."},403);
       etapa = "balance_produccion";

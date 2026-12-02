@@ -96,7 +96,9 @@ begin
       raise exception 'Los porcentajes deben sumar 100 %%.' using errcode='22023';
     end if;
   end if;
-  if accion='cortes_produccion_buques' then
+  if accion='cortes_primer_buque' then
+    return jsonb_build_object('fecha',(select min(c.desde) from public.boss_cortes_acarreo c where c.buque is not null));
+  elsif accion='cortes_produccion_buques' then
     if inicio is null or fin is null or inicio>fin then raise exception 'Revisa las fechas.' using errcode='22023'; end if;
     return coalesce((select jsonb_agg(jsonb_build_object('buque',c.buque,'fecha',c.desde,'monto',c.importe_equipo,
       'toneladas',c.toneladas_buque,'reparto',c.reparto) order by c.desde,c.id)
