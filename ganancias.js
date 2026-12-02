@@ -48,7 +48,7 @@
       else setAmount(net, row.production - row.expenses - asCents(investment?.monto ?? 0), true);
     }
     const total = document.createElement('tr');
-    const label = text('th','Total de la operación');
+    const label = text('th','Total del informe');
     label.scope = 'row';
     total.append(label);
     setAmount(total.insertCell(), production);
@@ -154,6 +154,7 @@
           const report = window.calcularFilasBalance({...item.produccion,empujes:item.empujes},item.nomina,null);
           incomplete ||= report.incomplete;
           for (const [key,entry] of report.rows) {
+            if (key === 'destino:payloader 950') continue;
             const row = nextRows.get(key) ?? {
               key,name:entry.nombre,production:0,expenses:0,months:[],general:!!entry.general,
               investable:!!entry.equipo || /^acarreo:[A-Za-z0-9-]{1,12}$/.test(key),
