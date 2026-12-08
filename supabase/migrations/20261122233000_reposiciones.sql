@@ -100,3 +100,28 @@ begin
  exception when sqlstate 'ZX001' then null;
  end;
 end $test$;
+
+create or replace function public.boss_editar_gasto(p_id uuid,p_cambios jsonb,p_anterior jsonb,p_actor text)
+returns void language plpgsql security definer set search_path=pg_catalog as $$
+declare
+  registro public.boss_gastos%rowtype;
+  cambios public.boss_gastos%rowtype;
+  actual jsonb;
+begin
+  if p_actor is distinct from 'Admin' then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(24819,2);
+  select * into registro from public.boss_gastos where id=p_id for update;
+  if not found then raise exception 'El gasto ya no está disponible.' using errcode='40001'; end if;
+  actual:=jsonb_build_object('fecha',registro.fecha,'concepto',registro.concepto,'monto',registro.monto,
+    'partida',registro.partida,'destino',registro.destino,'pagador',registro.pagador);
+  if actual=p_cambios then return; end if;
+  if actual is distinct from p_anterior then
+    raise exception 'El gasto cambió. Cierra la edición, actualiza y vuelve a intentarlo.' using errcode='40001';
+  end if;
+  cambios:=jsonb_populate_record(null::public.boss_gastos,p_cambios);
+  update public.boss_gastos set fecha=cambios.fecha,concepto=cambios.concepto,monto=cambios.monto,
+    partida=cambios.partida,destino=cambios.destino,pagador=cambios.pagador where id=p_id;
+end $$;
+revoke all on function public.boss_editar_gasto(uuid,jsonb,jsonb,text) from public,anon,authenticated;
+grant execute on function public.boss_editar_gasto(uuid,jsonb,jsonb,text) to service_role;
+notify pgrst,'reload schema';

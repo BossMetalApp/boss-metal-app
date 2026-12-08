@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => null);
-    if (["gastos_guardar","gastos_listar","gastos_identificar","gastos_reponer","gastos_corregir_reposicion","gastos_saldo"].includes(body?.accion)) {
+    if (["gastos_guardar","gastos_editar","gastos_listar","gastos_identificar","gastos_reponer","gastos_corregir_reposicion","gastos_saldo"].includes(body?.accion)) {
       if (!admin) return reply({ok:false,mensaje:"Solo Administración puede acceder a gastos."},403);
       etapa = "gastos";
       if (body.accion === "gastos_identificar") {
@@ -106,7 +106,10 @@ Deno.serve(async (req) => {
         if (error) throw error;
         return reply({ok:true});
       }
-      if (body.accion === "gastos_guardar") {
+      if (["gastos_guardar","gastos_editar"].includes(body.accion)) {
+        const editing = body.accion === "gastos_editar";
+        if (editing && account.usuario !== "Admin")
+          return reply({ok:false,mensaje:"Solo Admin puede editar gastos."},403);
         const {id,fecha,concepto,partida,destino,monto} = body;
         if (typeof id !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
           !validDate(fecha) || !["Repuestos","Aceites","Mangueras","Filtros","Oficina","Comida","Operacionales"].includes(partida) ||
@@ -116,7 +119,16 @@ Deno.serve(async (req) => {
           return reply({ok:false,mensaje:"Revisa los datos del gasto."},400);
         const pagador=body.pagador??null;
         if(pagador!==null && !["Admin","Admin2"].includes(pagador))return reply({ok:false,mensaje:"Revisa el pagador."},400);
-        const row={id,fecha,pagador,concepto:concepto.trim(),partida,destino:destino.trim(),monto,registrado_por:account.usuario};
+        const changes={fecha,pagador,concepto:concepto.trim(),partida,destino:destino.trim(),monto};
+        if (editing) {
+          const {error}=await db.rpc("boss_editar_gasto",{
+            p_id:id,p_cambios:changes,p_anterior:body.anterior??null,p_actor:account.usuario,
+          });
+          if(error?.code==="40001")return reply({ok:false,mensaje:error.message},409);
+          if(error)throw error;
+          return reply({ok:true});
+        }
+        const row={id,...changes,registrado_por:account.usuario};
         const {error}=await db.from("boss_gastos").insert(row);
         if(error?.code==="23505"){
           const {data,error:readError}=await db.from("boss_gastos").select("*").eq("id",id).single();
