@@ -148,6 +148,9 @@ function draw(){
   }
   const general=rows.filter(row=>row[4]==='General');
   renderExpenseDays(group(section('Gastos generales'),'General',general),general);
+  const adminExpenses=rows.filter(row=>row[5]==='Admin');
+  const adminCard=section('Gastos pagados por Admin');
+  renderExpenseDays(group(adminCard,'Movimientos del período',adminExpenses),adminExpenses);
 }
 function clearBalance(){
   balance=null;by('saldo').textContent='';by('mov').replaceChildren();by('reponer').hidden=true;
