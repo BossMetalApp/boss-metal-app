@@ -39,7 +39,7 @@ function bounds(date,mode){
   return day<=15?[prefix+'01',prefix+'15']:[prefix+'16',prefix+last];
 }
 window.bossGastos = {periodo:bounds, normalizarDestino, vehiculo, renderExpenseDays};
-function renderExpenseDays(parent,items,showCategory=false){
+function renderExpenseDays(parent,items,showCategory=false,highlightAdmin=false){
   if(!items.length){
     parent.append(text('small','Sin gastos en este período.'));
     return;
@@ -80,8 +80,15 @@ function renderExpenseDays(parent,items,showCategory=false){
       const line=document.createElement('div'), description=document.createElement('div');
       line.className='gasto-dia-movimiento';
       description.append(text('span',concept));
-      const meta=[showCategory?category:unit,payer].filter(Boolean);
+      const paidByAdmin=highlightAdmin && payer==='Admin';
+      const meta=[showCategory?category:unit,paidByAdmin?'':payer].filter(Boolean);
       if(meta.length)description.append(text('small',meta.join(' · ')));
+      if(paidByAdmin){
+        line.classList.add('gasto-pagado-admin');
+        const badge=text('small','Pagado por Admin');
+        badge.className='gasto-pagador-admin';
+        description.append(badge);
+      }
       line.append(description,text('strong',fmt(value)));
       lines.append(line);
     }
@@ -148,9 +155,6 @@ function draw(){
   }
   const general=rows.filter(row=>row[4]==='General');
   renderExpenseDays(group(section('Gastos generales'),'General',general),general);
-  const adminExpenses=rows.filter(row=>row[5]==='Admin');
-  const adminCard=section('Gastos pagados por Admin');
-  renderExpenseDays(group(adminCard,'Movimientos del período',adminExpenses),adminExpenses);
 }
 function clearBalance(){
   balance=null;by('saldo').textContent='';by('mov').replaceChildren();by('reponer').hidden=true;
@@ -242,8 +246,8 @@ function drawBalance(){
     if(bossSession.usuario==='Admin' && payment.id)line.append(editarReposicion(payment));
     box.append(line);
   }
-  box.append(text('h3','Gastos pagados por Admin2'));
-  renderExpenseDays(box,expensesPaidByAdmin2());
+  box.append(text('h3','Gastos por día'));
+  renderExpenseDays(box,entries.filter(row=>row[5]==='Admin' || row[5]==='Admin2'),false,true);
   for(const r of entries.filter(row=>row[5]==='Por identificar')){
     const line=document.createElement('p'), select=document.createElement('select'), btn=document.createElement('button');
     line.textContent=[r[0],r[1],r[4],fmt(r[2])].join(' · ');
