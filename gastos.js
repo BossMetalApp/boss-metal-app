@@ -9,7 +9,7 @@ function text(tag,value){
   node.textContent=value;
   return node;
 }
-let entries=[],version=0,pending=null,saving=false;
+let entries=[],version=0,pending=null,editing=null,saving=false;
 let balance=null, paymentAttempt=null;
 const form=by('form');
 const vehiculos=['X1','Van transporte','Orinoco','Mitsubishi L200'];
@@ -76,7 +76,8 @@ function renderExpenseDays(parent,items,showCategory=false,highlightAdmin=false)
     summary.append(label,text('strong',fmt(montoTotal(expenses))));
     const lines=document.createElement('div');
     lines.className='gasto-dia-movimientos';
-    for(const [,concept,value,category,unit,payer] of expenses){
+    for(const item of expenses){
+      const [,concept,value,category,unit,payer]=item;
       const line=document.createElement('div'), description=document.createElement('div');
       line.className='gasto-dia-movimiento';
       description.append(text('span',concept));
@@ -89,6 +90,7 @@ function renderExpenseDays(parent,items,showCategory=false,highlightAdmin=false)
         badge.className='gasto-pagador-admin';
         description.append(badge);
       }
+      if(highlightAdmin && bossSession?.usuario==='Admin' && item[7])description.append(editExpenseButton(item[7]));
       line.append(description,text('strong',fmt(value)));
       lines.append(line);
     }
@@ -258,7 +260,9 @@ function drawBalance(){
       try{await requestProduction(session,{accion:'gastos_identificar',id:r[6],pagador:select.value});if(session===bossSession)await load();}
       catch(e){if(session===bossSession)by('status').textContent=e.message;}finally{btn.disabled=false;}
     };
-    line.append(select,btn);box.append(line);
+    line.append(select,btn);
+    if(bossSession.usuario==='Admin')line.append(editExpenseButton(r[7]));
+    box.append(line);
   }
 }
 function mostrarMontoReposicion(){
@@ -330,7 +334,7 @@ function exportExpenses(){
 by('exportar').onclick=exportExpenses;
 window.resetGastos=()=>{
   clearBalance();by('pago').reset();mostrarMontoReposicion();by('reponer').open=false;paymentAttempt=null;
-  version++;entries=[];pending=null;form.reset();form.hidden=true;
+  version++;entries=[];closeExpenseForm();
   by('groups').replaceChildren();by('total').textContent='';by('period').textContent='';
   by('status').textContent='';by('date').value='';by('dia').checked=true;$('gastos-tab').hidden=true;
 };
@@ -355,7 +359,7 @@ async function load(){
     const rows=[];let offset=0;
     for(;;){
       const {gastos}=await requestProduction(session,{accion:'gastos_listar',desde,hasta,offset});
-      for(const g of gastos)rows.push([g.fecha,g.concepto,Number(g.monto),g.partida,normalizarDestino(g.destino),g.pagador||'Por identificar',g.id]);
+      for(const g of gastos)rows.push([g.fecha,g.concepto,Number(g.monto),g.partida,normalizarDestino(g.destino),g.pagador||'Por identificar',g.id,g]);
       if(gastos.length<500)break;
       offset+=gastos.length;
     }
@@ -385,30 +389,76 @@ function mostrarOtro(){
   form.elements.otro.required=otro;
 }
 form.elements.unit.onchange=mostrarOtro;
-by('add').onclick=()=>{
-  if(form.hidden){
-    form.elements.pagador.value=bossSession.usuario;
-    form.elements.day.value=todayInCaracas();
-    form.elements.unit.value='General';
-    mostrarOtro();
+function closeExpenseForm(){
+  editing=null;
+  pending=null;
+  form.reset();
+  form.hidden=true;
+  by('form-status').textContent='';
+}
+function editExpenseButton(expense){
+  const button=text('button','Editar gasto');
+  button.type='button';
+  button.className='secondary gasto-editar';
+  button.onclick=()=>{
+    if(saving || bossSession?.usuario!=='Admin')return;
+    if(!form.hidden){form.scrollIntoView();return;}
+    openExpenseForm(expense);
+  };
+  return button;
+}
+function openExpenseForm(expense=null){
+  editing=expense;
+  const f=form.elements;
+  by('form-title').textContent=expense?'Editar gasto':'Registrar gasto';
+  by('submit').textContent=expense?'Guardar cambios':'Guardar gasto';
+  const unidentified=expense && expense.pagador==null;
+  f.pagador.options[0].hidden=!unidentified;
+  f.pagador.required=!unidentified;
+  f.pagador.value=expense?(expense.pagador??''):bossSession.usuario;
+  f.day.value=expense?.fecha??todayInCaracas();
+  f.concept.value=expense?.concepto??'';
+  f.amount.value=expense?.monto??'';
+  f.cat.value=expense?.partida??'Repuestos';
+  const destination=expense?.destino??'General';
+  f.unit.value=destination;
+  if(!f.unit.value){
+    f.unit.value='__otro';
+    f.otro.value=destination;
   }
+  mostrarOtro();
   form.hidden=false;
   form.scrollIntoView();
+  f.concept.focus({preventScroll:true});
+}
+by('add').onclick=()=>{
+  if(form.hidden && !saving && isBossAdmin(bossSession))openExpenseForm();
+  else if(!form.hidden)form.scrollIntoView();
 };
-by('cancel').onclick=()=>{if(!saving){form.reset();form.hidden=true;pending=null;}};
+by('cancel').onclick=()=>{if(!saving)closeExpenseForm();};
 form.onsubmit=async event=>{
   event.preventDefault();if(saving || !isBossAdmin(bossSession))return;
   const session=bossSession,f=form.elements;
-  const data={pagador:f.pagador.value,fecha:f.day.value,concepto:f.concept.value.trim(),monto:Number(f.amount.value),partida:f.cat.value,destino:normalizarDestino((f.unit.value==='__otro'?f.otro.value:f.unit.value).trim())};
+  const original=editing;
+  if(original && session.usuario!=='Admin')return;
+  const selectedDestination=(f.unit.value==='__otro'?f.otro.value:f.unit.value).trim();
+  const data={pagador:f.pagador.value||null,fecha:f.day.value,concepto:f.concept.value.trim(),monto:Number(f.amount.value),partida:f.cat.value,destino:selectedDestination===original?.destino?original.destino:normalizarDestino(selectedDestination)};
   const key=JSON.stringify(data);
-  if(!pending || key!==pending.key)pending={key,id:crypto.randomUUID()};
+  if(!original && (!pending || key!==pending.key))pending={key,id:crypto.randomUUID()};
+  const request=original
+    ? {accion:'gastos_editar',id:original.id,...data,anterior:{
+        fecha:original.fecha,concepto:original.concepto,monto:Number(original.monto),
+        partida:original.partida,destino:original.destino,pagador:original.pagador,
+      }}
+    : {accion:'gastos_guardar',id:pending.id,...data};
+  by('form-status').textContent='Guardando…';
   saving=true;const controls=[...form.elements];controls.forEach(c=>c.disabled=true);
   try{
-    await requestProduction(session,{accion:'gastos_guardar',id:pending.id,...data});
+    await requestProduction(session,request);
     if(bossSession!==session)return;
-    pending=null;form.reset();form.hidden=true;by('date').value=data.fecha;
-    if(await load())by('status').textContent='Gasto guardado. '+by('status').textContent;
-  }catch(error){if(bossSession===session)by('status').textContent=error.message;}
+    closeExpenseForm();by('date').value=data.fecha;
+    if(await load())by('status').textContent=(original?'Gasto actualizado. ':'Gasto guardado. ')+by('status').textContent;
+  }catch(error){if(bossSession===session)by('form-status').textContent=error.message;}
   finally{saving=false;controls.forEach(c=>c.disabled=false);}
 };
 })();
