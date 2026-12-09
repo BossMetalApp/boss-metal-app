@@ -155,8 +155,8 @@ function configurarCortes(prefix, buques = false) {
       button.className = 'balance-unidad';
       button.type = 'button';
       summary.append(button);
-      if (buques && cut.fecha_draft) {
-        const draft = text('span','Draft · ' + date(cut.fecha_draft));
+      if (buques) {
+        const draft = text('span',cut.fecha_draft ? 'Draft · ' + date(cut.fecha_draft) : 'Draft sin fecha');
         draft.className = 'buques-draft';
         summary.append(draft);
       }
