@@ -35,9 +35,10 @@ function configurarCortes(prefix, buques = false) {
     el('form-titulo').textContent = cut ? 'Editar corte' : 'Registrar empuje';
     el('guardar').textContent = cut ? 'Guardar cambios' : 'Guardar empuje';
     if (cut) {
-      const {buque,fecha,toneladas,importe,observacion} = creation.elements;
+      const {buque,fecha,fecha_draft,toneladas,importe,observacion} = creation.elements;
       buque.value = cut.buque;
       fecha.value = cut.desde;
+      fecha_draft.value = cut.fecha_draft ?? '';
       toneladas.value = Number(cut.toneladas_buque).toFixed(2).replace('.', ',');
       importe.value = Number(cut.importe).toFixed(2).replace('.', ',');
       observacion.value = cut.observacion;
@@ -143,6 +144,7 @@ function configurarCortes(prefix, buques = false) {
   function render(cuts) {
     const rows = el('filas');
     rows.replaceChildren();
+    const totals = [0,0,0];
     el('tabla').hidden = cuts.length===0;
     for (const cut of cuts) {
       const row = rows.insertRow();
@@ -153,13 +155,19 @@ function configurarCortes(prefix, buques = false) {
       button.className = 'balance-unidad';
       button.type = 'button';
       summary.append(button);
+      if (buques && cut.fecha_draft) {
+        const draft = text('span','Draft · ' + date(cut.fecha_draft));
+        draft.className = 'buques-draft';
+        summary.append(draft);
+      }
       const paid = Number(cut.pendiente)===0;
       const label = text('small',paid?'Pagado':Number(cut.abonado)>0?'Abono parcial':'Por cobrar');
       label.className = paid?'cortes-pagado':'cortes-pendiente';
       summary.append(label);
-      for (const amount of [cut.importe,cut.abonado,cut.pendiente]) {
+      [cut.importe,cut.abonado,cut.pendiente].forEach((amount,index) => {
         row.insertCell().append(text('strong',number.format(amount)));
-      }
+        totals[index] += Math.round(Number(amount) * 100);
+      });
       row.lastElementChild.className = label.className;
 
       const expanded = rows.insertRow();
@@ -184,6 +192,10 @@ function configurarCortes(prefix, buques = false) {
         refresh();
       };
     }
+    const foot = el('totales');
+    const label = text('th','Total');
+    label.scope = 'row';
+    foot.replaceChildren(label, ...totals.map(cents => text('td',number.format(cents / 100))));
   }
 
   async function load(message = '') {
@@ -306,7 +318,7 @@ function configurarCortes(prefix, buques = false) {
         el('consulta').textContent = 'Los porcentajes deben sumar 100 %.';
         return;
       }
-      const {buque,fecha,toneladas,importe,observacion} = creation.elements;
+      const {buque,fecha,fecha_draft,toneladas,importe,observacion} = creation.elements;
       const tons = decimal(toneladas.value), amount = decimal(importe.value);
       if (!(tons>0 && amount>0) || !buque.value.trim()) {
         el('consulta').textContent = 'Ingresa el nombre, las toneladas y el importe acordado.';
@@ -314,10 +326,10 @@ function configurarCortes(prefix, buques = false) {
       }
       const cut = editingCut;
       const fields = {tipo:'buques',buque:buque.value.trim(),desde:fecha.value,hasta:fecha.value,
-        toneladas_buque:tons,importe:amount,observacion:observacion.value.trim()};
+        fecha_draft:fecha_draft.value || null,toneladas_buque:tons,importe:amount,observacion:observacion.value.trim()};
       if (!cut || cut.reparto || reparto.some((value,index) => value !== defaultShares[index])) fields.reparto = reparto;
       const body = cut ? {...fields, accion:'cortes_editar_buque', corte:cut.id, anterior:{
-        desde:cut.desde, buque:cut.buque, toneladas_buque:Number(cut.toneladas_buque),
+        desde:cut.desde, buque:cut.buque, fecha_draft:cut.fecha_draft ?? null, toneladas_buque:Number(cut.toneladas_buque),
         importe:Number(cut.importe), observacion:cut.observacion, reparto:cut.reparto ?? null,
       }} : {...fields, accion:'cortes_cerrar'};
       return save(creation,body,cutAttempt,cut?'Corte actualizado.':'Empuje registrado.',id => {
@@ -360,6 +372,7 @@ function configurarCortes(prefix, buques = false) {
     invalidateQuote();
     el('abono-estado').textContent = '';
     el('filas').replaceChildren();
+    el('totales').replaceChildren();
     el('tabla').hidden = true;
     status('');
   }

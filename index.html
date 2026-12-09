@@ -323,6 +323,7 @@ body.boss-authenticated #boss-login-screen{display:none}
 }
 #balance-produccion .cortes-card h2{margin:0 0 8px}
 #balance-produccion .cortes-tabla .balance-unidad{font-size:inherit}
+#balance-produccion .buques-draft{display:block;margin-bottom:4px;color:#516373;font-size:.85em}
 #balance-produccion .cortes-tabla tbody .balance-resumen td:last-child.cortes-pendiente,#balance-produccion .cortes-pendiente{background:#fff1cf;color:#693c00}
 #balance-produccion .cortes-tabla tbody .balance-resumen td:last-child.cortes-pagado,#balance-produccion .cortes-pagado{background:#e1f3e7;color:#165437}
 #balance-produccion .cortes-tabla small{display:inline-block;padding:2px 4px;border-radius:5px;font-weight:650;margin-bottom:4px}
@@ -492,6 +493,7 @@ body.boss-authenticated #boss-login-screen{display:none}
       <colgroup><col><col><col><col></colgroup>
       <thead><tr><th scope="col">Período</th><th scope="col">Importe</th><th scope="col">Abonos</th><th scope="col">Pendiente</th></tr></thead>
       <tbody id="cortes-filas"></tbody>
+      <tfoot><tr id="cortes-totales"></tr></tfoot>
     </table>
     <button type="button" id="cortes-agregar">+ Nuevo corte</button>
     <form id="cortes-nuevo" class="cortes-form" hidden>
@@ -537,6 +539,7 @@ body.boss-authenticated #boss-login-screen{display:none}
       <colgroup><col><col><col><col></colgroup>
       <thead><tr><th scope="col">Buque</th><th scope="col">Importe</th><th scope="col">Abonos</th><th scope="col">Pendiente</th></tr></thead>
       <tbody id="buques-filas"></tbody>
+      <tfoot><tr id="buques-totales"></tr></tfoot>
     </table>
     <button type="button" id="buques-agregar">+ Registrar empuje</button>
     <form id="buques-nuevo" class="cortes-form" hidden>
@@ -544,6 +547,7 @@ body.boss-authenticated #boss-login-screen{display:none}
       <fieldset id="buques-datos">
         <label>Nombre del buque<input name="buque" maxlength="120" required></label>
         <label>Fecha del empuje<input name="fecha" type="date" required></label>
+        <label>Fecha Draft de despacho (opcional)<input name="fecha_draft" type="date"></label>
         <div class="two">
           <label>Toneladas empujadas<input name="toneladas" inputmode="decimal" required></label>
           <label>Importe acordado en USD<input name="importe" inputmode="decimal" required></label>
@@ -2118,4 +2122,4 @@ graphPeriod.onchange = () => {
   });
 })();
 
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=20"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=5"></script><script src="./balance.js?v=18"></script><script src="./ganancias.js?v=2"></script><script src="./avisos.js?v=2"></script></body></html>
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=20"></script><script src="./mantenimiento.js?v=4"></script><script src="./cortes.js?v=6"></script><script src="./balance.js?v=18"></script><script src="./ganancias.js?v=2"></script><script src="./avisos.js?v=2"></script></body></html>
