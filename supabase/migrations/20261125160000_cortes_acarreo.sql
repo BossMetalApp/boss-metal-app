@@ -15,6 +15,7 @@ alter table public.boss_cortes_acarreo
   add column if not exists equipo text,
   add column if not exists importe_equipo numeric(16,2),
   add column if not exists buque text,
+  add column if not exists fecha_draft date check (buque is not null or fecha_draft is null),
   add column if not exists toneladas_buque numeric(14,2),
   add column if not exists reparto integer[],
   drop constraint if exists boss_cortes_reparto_check,
@@ -62,6 +63,7 @@ declare
   corte_id uuid:=(p->>'corte')::uuid;
   registradas numeric;
   tipo_corte text:=coalesce(p->>'tipo','acarreo');
+  fecha_draft_buque date:=(p->>'fecha_draft')::date;
   nombre_buque text:=btrim(coalesce(p->>'buque',''));
   toneladas_empuje numeric:=(p->>'toneladas_buque')::numeric;
   monto_empuje numeric:=(p->>'importe')::numeric;
@@ -136,13 +138,16 @@ begin
       select * into corte from public.boss_cortes_acarreo c where c.id=corte_id and c.buque is not null for update;
       if not found then raise exception 'Selecciona un corte de buque válido.' using errcode='22023'; end if;
       if not (p ? 'reparto') then reparto_nuevo:=corte.reparto; end if;
-      if (corte.desde,corte.buque,corte.toneladas_buque,corte.importe_equipo,corte.observacion,corte.reparto)
-         is not distinct from (inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo) then
+      if not (p ? 'fecha_draft') then fecha_draft_buque:=corte.fecha_draft; end if;
+      if (corte.desde,corte.buque,corte.toneladas_buque,corte.importe_equipo,corte.observacion,corte.reparto,corte.fecha_draft)
+         is not distinct from (inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo,fecha_draft_buque) then
         return '{}'::jsonb;
       end if;
       if jsonb_build_object('desde',corte.desde,'buque',corte.buque,'toneladas_buque',corte.toneladas_buque,
-                            'importe',corte.importe_equipo,'observacion',corte.observacion,'reparto',corte.reparto)
-         is distinct from p->'anterior' then
+                            'importe',corte.importe_equipo,'observacion',corte.observacion,'reparto',corte.reparto,
+                            'fecha_draft',corte.fecha_draft)
+         is distinct from ((p->'anterior') || case when p ? 'fecha_draft' then '{}'::jsonb
+                                     else jsonb_build_object('fecha_draft',corte.fecha_draft) end) then
         raise exception 'El corte cambió. Actualiza la app y vuelve a editarlo.' using errcode='22023';
       end if;
       select coalesce(sum(b.monto),0) into total_abonos from public.boss_abonos_acarreo b where b.corte=corte_id;
@@ -150,15 +155,17 @@ begin
         raise exception 'El importe del corte debe cubrir los abonos ya registrados.' using errcode='22023';
       end if;
       update public.boss_cortes_acarreo set desde=inicio,hasta=inicio,buque=nombre_buque,
-        toneladas_buque=toneladas_empuje,importe_equipo=monto_empuje,observacion=nota,reparto=reparto_nuevo where id=corte_id;
+        toneladas_buque=toneladas_empuje,importe_equipo=monto_empuje,observacion=nota,reparto=reparto_nuevo,
+        fecha_draft=fecha_draft_buque where id=corte_id;
       return '{}'::jsonb;
     end if;
     if id_solicitado is null then raise exception 'Identificador de corte inválido.' using errcode='22023'; end if;
-    insert into public.boss_cortes_acarreo(id,desde,hasta,buque,toneladas_buque,importe_equipo,observacion,reparto)
-      values(id_solicitado,inicio,inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo) on conflict (id) do nothing;
+    insert into public.boss_cortes_acarreo(id,desde,hasta,buque,toneladas_buque,importe_equipo,observacion,reparto,fecha_draft)
+      values(id_solicitado,inicio,inicio,nombre_buque,toneladas_empuje,monto_empuje,nota,reparto_nuevo,fecha_draft_buque) on conflict (id) do nothing;
     if not found and not exists(select 1 from public.boss_cortes_acarreo c where c.id=id_solicitado
        and (c.desde,c.buque,c.toneladas_buque,c.importe_equipo,c.observacion)=(inicio,nombre_buque,toneladas_empuje,monto_empuje,nota)
-       and c.reparto is not distinct from reparto_nuevo) then
+       and c.reparto is not distinct from reparto_nuevo
+       and (not (p ? 'fecha_draft') or c.fecha_draft is not distinct from fecha_draft_buque)) then
       raise exception 'Este corte ya se guardó con otros datos.' using errcode='22023';
     end if;
     return '{}'::jsonb;
@@ -304,7 +311,7 @@ begin
     where value->>'id'=corte_equipo_id::text)
   then raise exception 'Los cortes de equipos no conservaron su saldo o separación'; end if;
   orden:=jsonb_build_object('accion','cortes_cerrar','id',corte_buque_id,'tipo','buques','desde','1898-11-10','hasta','1898-11-10',
-    'buque','Buque de prueba','toneladas_buque',250.25,'importe',600);
+    'buque','Buque de prueba','toneladas_buque',250.25,'importe',600,'fecha_draft','1898-11-12');
   perform public.boss_cortes_acarreo_rpc(orden);
   perform public.boss_cortes_acarreo_rpc(orden);
   perform public.boss_cortes_acarreo_rpc(jsonb_build_object('accion','cortes_abonar','corte',corte_buque_id,'id',gen_random_uuid(),
@@ -319,7 +326,8 @@ begin
   perform public.boss_cortes_acarreo_rpc(orden);
   perform public.boss_cortes_acarreo_rpc(orden);
   if not exists(select 1 from jsonb_array_elements(public.boss_cortes_acarreo_rpc('{"accion":"cortes_listar","tipo":"buques"}'))
-    where value->>'id'=corte_buque_id::text and (value->>'pendiente')::numeric=0 and value->'reparto'='[5000,3000,2000]')
+    where value->>'id'=corte_buque_id::text and (value->>'pendiente')::numeric=0 and value->'reparto'='[5000,3000,2000]'
+      and value->>'fecha_draft'='1898-11-12')
     or public.boss_cortes_acarreo_rpc('{"accion":"cortes_produccion_buques","desde":"1898-11-10","hasta":"1898-11-10"}')
        is distinct from jsonb_build_array(jsonb_build_object('buque','Buque de prueba','fecha','1898-11-10',
                             'toneladas',250.25,'monto',600,'reparto',jsonb_build_array(5000,3000,2000)))

@@ -158,6 +158,8 @@ Deno.serve(async (req) => {
       if ((["cortes_consultar","cortes_cerrar","cortes_produccion_buques","cortes_editar_buque"].includes(accion) && !validPeriod) ||
           (accion==="cortes_abonar" && !validDate(fecha)))
         return reply({ok:false,mensaje:"Revisa las fechas."},400);
+      if (body.fecha_draft != null && !validDate(body.fecha_draft))
+        return reply({ok:false,mensaje:"Revisa la fecha Draft de despacho."},400);
       const {data,error}=await db.rpc("boss_cortes_acarreo_rpc",{p:body});
       if (error?.code==="22023") return reply({ok:false,mensaje:error.message},400);
       if (error?.code.startsWith("22")) return reply({ok:false,mensaje:"Revisa los datos del corte o del abono."},400);
