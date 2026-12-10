@@ -17,6 +17,7 @@
     ['vehiculo:van-transporte','Van Transporte'],
     ['vehiculo:orinoco','Orinoco'],
     ['vehiculo:mitsubishi-l200','Mitsubishi L200'],
+    ['vehiculo:ambulancia-jac','Ambulancia JAC'],
   ];
   let selected, mode, request = 0, lookup = 0, timer, attempt, saving = false, offset = null;
   let equipment = new Map();

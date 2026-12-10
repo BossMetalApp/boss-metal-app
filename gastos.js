@@ -12,7 +12,7 @@ function text(tag,value){
 let entries=[],version=0,pending=null,editing=null,saving=false;
 let balance=null, paymentAttempt=null;
 const form=by('form');
-const vehiculos=['X1','Van transporte','Orinoco','Mitsubishi L200'];
+const vehiculos=['X1','Van transporte','Orinoco','Mitsubishi L200','Ambulancia JAC'];
 const vehiculosPorNombre=new Map(vehiculos.map(nombre=>[nombre.toLowerCase(),nombre]));
 vehiculosPorNombre.set('van trasporte','Van transporte');
 for(const alias of ['l200','l-200','mitsubishi l-200','mitsubishi l 200'])
