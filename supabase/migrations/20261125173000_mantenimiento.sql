@@ -1,6 +1,6 @@
 alter table public.boss_disponibilidad_equipos
   drop constraint if exists boss_disponibilidad_equipos_clave_check,
-  add constraint boss_disponibilidad_equipos_clave_check check (clave ~ '^(acarreo:[A-Za-z0-9-]{1,12}|equipo:(d8r|hl770|jumbo)|vehiculo:(x1|van-transporte|orinoco|mitsubishi-l200))$');
+  add constraint boss_disponibilidad_equipos_clave_check check (clave ~ '^(acarreo:[A-Za-z0-9-]{1,12}|equipo:(d8r|hl770|jumbo)|vehiculo:(x1|van-transporte|orinoco|mitsubishi-l200|ambulancia-jac))$');
 
 create table if not exists public.boss_mantenimiento (
   id uuid primary key,
@@ -132,6 +132,7 @@ returns text language sql immutable set search_path=pg_catalog as $$
       when 'orinoco' then 'vehiculo:orinoco'
       when 'mitsubishil200' then 'vehiculo:mitsubishi-l200'
       when 'l200' then 'vehiculo:mitsubishi-l200'
+      when 'ambulanciajac' then 'vehiculo:ambulancia-jac'
     end
   end;
 $$;
@@ -164,7 +165,7 @@ begin
     and (u.rol='supervisor' or u.usuario in ('Admin','Admin2'))) then
     raise exception 'Acceso restringido.' using errcode='42501';
   end if;
-  if clave_equipo is not null and clave_equipo !~ '^(acarreo:[A-Za-z0-9-]{1,12}|equipo:(d8r|hl770|jumbo)|vehiculo:(x1|van-transporte|orinoco|mitsubishi-l200))$'
+  if clave_equipo is not null and clave_equipo !~ '^(acarreo:[A-Za-z0-9-]{1,12}|equipo:(d8r|hl770|jumbo)|vehiculo:(x1|van-transporte|orinoco|mitsubishi-l200|ambulancia-jac))$'
      and not (accion='mantenimiento_listar' and clave_equipo='vehiculos') then
     raise exception 'Selecciona un equipo válido.' using errcode='22023';
   end if;
@@ -340,6 +341,7 @@ begin
     then raise exception 'El filtro Vehículos no devuelve el historial de los vehículos'; end if;
   if public.boss_mantenimiento_destino(null,'Vehículo','Van trasporte') is distinct from 'vehiculo:van-transporte'
      or public.boss_mantenimiento_destino(null,'Vehículo','Mitsubishi L-200') is distinct from 'vehiculo:mitsubishi-l200'
+     or public.boss_mantenimiento_destino(null,'Vehículo','Ambulancia JAC') is distinct from 'vehiculo:ambulancia-jac'
     then raise exception 'No se reconocieron los alias de solicitudes de vehículos'; end if;
   update public.boss_disponibilidad_equipos set estado='Fuera de servicio' where clave=equipo;
   select id into strict incidente from public.boss_mantenimiento where boss_mantenimiento.equipo=datos->>'equipo'
