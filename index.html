@@ -759,11 +759,19 @@ body.boss-authenticated #boss-login-screen{display:none}
       <div id="boss-graf-unidades"></div><div id="boss-graf-totales" style="margin-top:1rem;border-top:1px solid #ccd5dd;padding-top:.5rem" aria-live="polite"></div>
     </div>
   </div>
-</section></main><script src="excel-corporativo.js?v=3"></script><script>
+</section></main><script src="excel-corporativo.js?v=4"></script><script>
 let bossSession = null;
 let operationDashboardRequest = 0;
 (function(){const endpoint='https://syixumzybwcqumaszzqa.supabase.co/functions/v1/boss-login';const form=document.getElementById('boss-login-box'),submit=document.getElementById('boss-submit'),error=document.getElementById('boss-login-error'),pin=document.getElementById('boss-pin');let token=null,expiry=0;function logout(){bossSession=null;window.resetGastos?.();window.resetBalanceProduccion?.();window.resetGanancias?.();window.resetNomina?.();window.resetBossAvisos?.();resetSupervisorHistory();resetSupervisorAdmin();resetMaterials();resetAvailability();window.resetMantenimiento?.();resetTrafficLight();resetProductionCharts();token=null;expiry=0;pin.value='';document.body.classList.remove('boss-authenticated','boss-supervisor');document.getElementById('boss-who').textContent='';error.textContent='';}document.getElementById('boss-logout').addEventListener('click',logout);form.addEventListener('submit',async function(e){e.preventDefault();if(!/^[0-9]{4}$/.test(pin.value)){error.textContent='Introduce un PIN de cuatro dígitos.';return;}submit.disabled=true;submit.textContent='Verificando…';error.textContent='';try{const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);let response;try{response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:document.getElementById('boss-user').value.trim(),pin:pin.value}),cache:'no-store',signal:controller.signal});}finally{clearTimeout(timeout)}let result;try{result=await response.json()}catch{throw new Error('Respuesta no válida del servidor. Comprueba la configuración de la función.')}if(!response.ok||!result.ok||typeof result.token!=='string'||!result.expira_en){throw new Error(result.mensaje||'No fue posible iniciar sesión.')}expiry=Date.parse(result.expira_en);if(!Number.isFinite(expiry)||expiry<=Date.now())throw new Error('La sesión recibida no es válida.');token=result.token;pin.value='';document.getElementById('boss-who').textContent='Sesión: '+result.usuario;bossSession={token, usuario:result.usuario, rol:result.rol};window.startBossAvisos?.();document.getElementById('gastos-tab').hidden=!isBossAdmin(bossSession);document.getElementById('balance-tab').hidden=result.usuario!=='Admin';document.getElementById('ganancias-tab').hidden=result.usuario!=='Admin';document.getElementById('boss-users-tab').hidden=!['Admin','Admin2'].includes(result.usuario);if(result.rol==='supervisor'){configureProductionHistory(bossSession);openSupervisorHistory();document.body.classList.add('boss-supervisor');document.querySelector('[data-tab="campo"]').click();}document.body.classList.add('boss-authenticated');if(isBossAdmin(bossSession)){$('boss-dashboard-source').hidden=false;$('boss-dashboard-view').value='shared';configureProductionHistory(bossSession);if($('historial').classList.contains('show'))loadSupervisorHistory();if($('materiales').classList.contains('show'))openMaterials();if($('disponibilidad').classList.contains('show'))loadAvailability();if($('mantenimiento').classList.contains('show'))window.abrirMantenimiento();if($('tablero').classList.contains('show'))loadTrafficLight();if($('campo').classList.contains('show'))loadFieldDay();if($('nomina').classList.contains('show'))window.abrirNomina();if($('graficas').classList.contains('show'))loadProductionCharts();render();}}catch(err){error.textContent=err.name==='AbortError'?'La conexión tardó demasiado. Inténtalo de nuevo.':(err instanceof TypeError?'No se pudo conectar al servidor de acceso.':err.message);pin.value='';}finally{submit.disabled=false;submit.textContent='Ingresar';}});setInterval(()=>{if(token&&Date.now()>=expiry){logout();error.textContent='Tu sesión expiró. Ingresa nuevamente.';}},30000);})();
-const DEFAULT_E=[{id:'43',name:'Mack Amarillo',m3:20,active:true},{id:'44',name:'Pegaso Rojo',m3:19.5,active:true},{id:'45',name:'Iveco Blanco',m3:25.17,active:true},{id:'46',name:'Mazparro Azul',m3:19.38,active:true}];
+const DEFAULT_E=[{id:'43',name:'Mack Amarillo',m3:20,active:true},{id:'44',name:'Pegaso Rojo',m3:19.5,active:true},{id:'45',name:'Iveco Blanco',m3:25.17,active:true},{id:'46',name:'Mazparro Azul',m3:19.38,active:true},
+  {id:'49',name:'Donfeng Volqueta',m3:25.69,active:true,desde:'2026-12-29',toneladasViaje:21.33}];
+function unidadesDesde(catalogo, fecha){
+  return catalogo.filter(unit=>!unit.desde || unit.desde<=fecha);
+}
+function densidadUnidad(unit){
+  const nominal=DEFAULT_E.find(item=>item.id===String(unit.id));
+  return nominal?.toneladasViaje ? nominal.toneladasViaje/nominal.m3 : DENS;
+}
 const nombresUnidades=new Map(DEFAULT_E.map(({id,name})=>[id,name]));
 const nombresAnteriores=new Map([
   ['mack amarillo','43'],['mack-r688','43'],['pegasso rojo','44'],['pegaso','44'],
@@ -795,7 +803,14 @@ function normalizarCatalogo(catalogo){
   return catalogo.map(unit=>({...unit,name:nombreUnidad(unit.id,unit.name)}));
 }
 const DENS=.83,KEY='bossmetal_registros_v1',EQKEY='bossmetal_equipos_v2';let E;try{E=JSON.parse(localStorage.getItem(EQKEY)||'null');if(!Array.isArray(E)||!E.length)E=DEFAULT_E.map(e=>({...e}))}catch{E=DEFAULT_E.map(e=>({...e}))}
-E=normalizarCatalogo(E);function saveEquipos(){try{localStorage.setItem(EQKEY,JSON.stringify(E));return true}catch(err){alert('Error al guardar equipos: '+err.message);return false}}let records=[];try{records=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(records))records=[]}catch{records=[]}const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};const campoActual=operationalShift();
+E=normalizarCatalogo(E).map(unit=>{
+  const alta=DEFAULT_E.find(item=>item.id===String(unit.id))?.desde;
+  return alta ? {...unit,desde:alta} : unit;
+});
+for(const unit of DEFAULT_E){
+  if(unit.desde && !E.some(item=>String(item.id)===unit.id))E.push({...unit});
+}
+function saveEquipos(){try{localStorage.setItem(EQKEY,JSON.stringify(E));return true}catch(err){alert('Error al guardar equipos: '+err.message);return false}}let records=[];try{records=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(records))records=[]}catch{records=[]}const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}),today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};const campoActual=operationalShift();
 $('fecha').value=campoActual.date;
 for(const radio of $('turno').querySelectorAll('input[type="radio"]')){
   radio.checked=radio.value===campoActual.shift;
@@ -823,7 +838,7 @@ function actualizarGuardarCampo(){
 }
 function renderInputs(){
   const list=$('entradas');
-  const unidades=new Map(E.filter(unit=>unit.active!==false).map(unit=>[String(unit.id),unit]));
+  const unidades=new Map(unidadesDesde(E,$('fecha').value).filter(unit=>unit.active!==false).map(unit=>[String(unit.id),unit]));
   if(campoDiaConsultado()){
     for(const [id,nombre] of campoDia.fleet){
       if(!unidades.has(id)&&campoGuardado(id))unidades.set(id,{id,name:nombre});
@@ -835,7 +850,7 @@ function renderInputs(){
   list.innerHTML=units.map((unit,index)=>{
     const saved=campoGuardado(String(unit.id));
     const capacidad=unit.m3??DEFAULT_E.find(item=>item.id===String(unit.id))?.m3;
-    const peso=saved?.trips>0?saved.tons/saved.trips:capacidad==null?null:capacidad*DENS;
+    const peso=saved?.trips>0?saved.tons/saved.trips:capacidad==null?null:capacidad*densidadUnidad(unit);
     return `<div class="campo-unidad">
       <div><label for="campo-viajes-${index}"><span class="campo-solo-lector">Viajes de </span>${safe(etiquetaUnidad(unit.id,unit.name))}</label>
       <div class="campo-unidad-info" id="campo-detalle-${index}"><span class="campo-ton-viaje">${peso===null?'':fmt(peso)+' Ton/viaje'}</span><span class="campo-estado-unidad"></span></div></div>
@@ -886,7 +901,8 @@ function sum(){
     label.textContent=count===0?'Cero indicado':'';
     label.dataset.estado=count===0?'cero':'';
     viajes+=count;
-    ton+=count*campoUnidad(input).m3*DENS;
+    const unit=campoUnidad(input);
+    ton+=count*unit.m3*densidadUnidad(unit);
   }
   $('sumViajes').textContent=viajes+(viajes===1?' viaje':' viajes');
   $('sumTon').textContent=fmt(ton)+' t';
@@ -908,7 +924,7 @@ $('guardar').onclick=async()=>{
     const unit=campoUnidad(input);
     rows.push({
       id:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),date,shift,unit:input.dataset.unit,
-      trips:Number(input.value),m3Snapshot:unit.m3,densitySnapshot:DENS,equipmentName:unit.name,
+      trips:Number(input.value),m3Snapshot:unit.m3,densitySnapshot:densidadUnidad(unit),equipmentName:unit.name,
       name,obs:$('obs').value.trim(),created:new Date().toISOString(),
     });
   }
@@ -1709,7 +1725,7 @@ async function loadTrafficLight() {
     if (bossSession !== session || request !== trafficRequest) return;
     const reports = new Map(registros.map(row => [row.unidad, Number(row.viajes)]));
     const names = new Map([...DEFAULT_E, ...E].map(unit => [unit.id, unit.name]));
-    const units = [...new Set([...DEFAULT_E.map(unit=>unit.id), ...reports.keys()])];
+    const units = [...new Set([...unidadesDesde(DEFAULT_E,trafficDate.value).map(unit=>unit.id), ...reports.keys()])];
     units.sort((a,b) => a.localeCompare(b,'es',{numeric:true}));
     trafficStatus.textContent = reports.size + ' de ' + units.length + ' volquetas reportadas';
     trafficBar.max = units.length;
@@ -1864,7 +1880,7 @@ async function loadFieldDay() {
     const {series}=await requestProduction(session,{accion:'graficas_produccion',desde:date,hasta:date});
     if(session!==bossSession || request!==fieldRequest || date!==$('fecha').value)return;
     const data=chartDataset({start:date,days:1,series},'viajes');
-    const fleet=new Map([...DEFAULT_E,...E.filter(u=>u.active!==false)].map(u=>[String(u.id),u.name]));
+    const fleet=new Map(unidadesDesde([...DEFAULT_E,...E.filter(u=>u.active!==false)],date).map(u=>[String(u.id),u.name]));
     const byUnit=new Map();
     for(const [day,shift,id,name,trips,tons] of series){
       if(day!==date) continue;
@@ -1954,7 +1970,7 @@ function showGraphUnits(periodData) {
   let detail = scope+' · '+(data.currentReports ? graphPair(data.totalTrips,data.totalTons) : 'Sin registro');
   if (graphSelection?.shift) {
     const entry = data.days[0][graphSelection.shift];
-    const expected = new Set([...DEFAULT_E.map(unit=>unit.id),...entry.units]).size;
+    const expected = new Set([...unidadesDesde(DEFAULT_E,graphSelection.date).map(unit=>unit.id),...entry.units]).size;
     if (entry.units.size) detail += ' · '+entry.units.size+' de '+expected+' volquetas reportadas';
     if (entry.units.size===expected && entry.trips===0) detail += ' · Cero confirmado';
   }
@@ -1993,7 +2009,7 @@ function renderGraphDays(days) {
     bars.className = 'boss-graf-par';
     for (const [shift,style] of [['Diurno','boss-graf-diurno'],['Nocturno','boss-graf-nocturno']]) {
       const entry = day[shift];
-      const expected = new Set([...DEFAULT_E.map(unit=>unit.id),...entry.units]).size;
+      const expected = new Set([...unidadesDesde(DEFAULT_E,day.date).map(unit=>unit.id),...entry.units]).size;
       const description = !entry.units.size ? 'Sin registro' :
         graphPair(entry.trips,entry.tons)+(entry.trips===0 && entry.units.size===expected?' · Cero confirmado':'')+' · '+entry.units.size+' de '+expected+' volquetas reportadas';
       const label = day.date+' · '+shift+' · '+description;
@@ -2122,4 +2138,4 @@ graphPeriod.onchange = () => {
   });
 })();
 
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=21"></script><script src="./mantenimiento.js?v=5"></script><script src="./cortes.js?v=7"></script><script src="./balance.js?v=18"></script><script src="./ganancias.js?v=2"></script><script src="./avisos.js?v=2"></script></body></html>
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});</script><script src="./nomina.js?v=gastos21"></script><script src="./gastos.js?v=22"></script><script src="./mantenimiento.js?v=5"></script><script src="./cortes.js?v=7"></script><script src="./balance.js?v=19"></script><script src="./ganancias.js?v=3"></script><script src="./avisos.js?v=2"></script></body></html>

@@ -151,7 +151,8 @@
       for (;;) {
         if (seq !== version || session !== bossSession) return false;
         for (const item of page.meses) {
-          const report = window.calcularFilasBalance({...item.produccion,empujes:item.empujes},item.nomina,null);
+          const [, hasta] = window.bossGastos.periodo(item.mes,'Mensual');
+          const report = window.calcularFilasBalance({...item.produccion,empujes:item.empujes},item.nomina,null,hasta);
           incomplete ||= report.incomplete;
           for (const [key,entry] of report.rows) {
             if (key === 'destino:payloader 950') continue;

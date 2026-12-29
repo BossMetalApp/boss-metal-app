@@ -147,7 +147,7 @@ function draw(){
   const equipment=section('Por unidad o equipo');
   const assigned=rows.filter(row=>row[4] && row[4]!=='General' && !vehiculo(row[4]));
   const units=new Set([
-    ...DEFAULT_E.map(unit=>etiquetaUnidad(unit.id,unit.name)),
+    ...unidadesDesde(DEFAULT_E,end).map(unit=>etiquetaUnidad(unit.id,unit.name)),
     ...availabilityExtra.map(item=>item.nombre),
     ...assigned.map(row=>row[4]),
   ]);

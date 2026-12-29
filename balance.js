@@ -25,7 +25,7 @@
   const form = el('form');
   let sequence = 0, attempt = null, editingJob = null, saving = false;
 
-  function buildRows(data, payroll, day) {
+  function buildRows(data, payroll, day, hasta) {
     const rows = new Map();
     const general = {nombre:'Gastos generales', gastos:[], monto:0, general:true};
     function add(key, nombre, extra = {}) {
@@ -33,7 +33,7 @@
       rows.set(key, row);
       return row;
     }
-    const units = new Map([...DEFAULT_E, ...E].map(unit => [String(unit.id), unit.name]));
+    const units = new Map(unidadesDesde([...DEFAULT_E, ...E], hasta).map(unit => [String(unit.id), unit.name]));
     for (const [id, name] of units) add('acarreo:' + id, etiquetaUnidad(id,name), {acarreo:true});
     for (const item of data.acarreo) {
       const key = 'acarreo:' + item.unidad;
@@ -271,7 +271,7 @@
         ...payrollDates.map(fecha => requestProduction(session, {accion:'nomina_resumen', fecha})),
       ]);
       if (session !== bossSession || seq !== sequence) return false;
-      const report = buildRows({...produccion,empujes}, payroll, mode === 'Día' ? desde : null);
+      const report = buildRows({...produccion,empujes}, payroll, mode === 'Día' ? desde : null, hasta);
       render(report.rows, produccion.tarifa, empujes === null);
       if (openEquipment) {
         const button = [...el('filas').querySelectorAll('button.balance-unidad')].find(node => node.dataset.key === openEquipment);

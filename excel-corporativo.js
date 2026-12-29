@@ -93,7 +93,7 @@ function corporateProductionExcel(records, from, to) {
       corporateFormula('IFERROR(A7/COUNTIFS('+interval+','+range('B')+',"TOTAL DIARIO",'+range('F')+',">0"),0)',total[2]?total[6]/dateKeys.filter(date=>[...dates.get(date).values()].some(unit=>unit.shifts.some(shift=>shift[0]>0))).length:0)],[5,5,5,9],64),
     corporateRow(10,['EQUIPO','TONELADAS (t)','VIAJES','% DE TONELADAS'],[7,7,7,4],42.75),
   ];
-  const knownNames = new Map(nombresUnidades);
+  const knownNames = new Map(unidadesDesde(DEFAULT_E,to || dateKeys.at(-1)).map(unit=>[unit.id,unit.name]));
   const unitIds = [...new Set([...knownNames.keys(), ...unitsById.keys()])];
   unitIds.forEach((id,index)=>{
     const row = 11+index;

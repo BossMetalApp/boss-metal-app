@@ -50,6 +50,7 @@ jobs:
             cat supabase/migrations/20261125160000_cortes_acarreo.sql
             cat supabase/migrations/20261125173000_mantenimiento.sql
             cat supabase/migrations/20261126180000_avisos_solicitudes.sql
+            cat supabase/migrations/20261229190000_boss_unidad_49.sql
             cat <<'SQL'
           do $$
           declare
